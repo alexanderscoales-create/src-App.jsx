@@ -72,8 +72,11 @@ local hint = label(panel, UDim2.new(1, -24, 0, 16), UDim2.fromOffset(12, 148), 1
 hint.Text = "Walk up to pods and press E to grow them"
 
 local store = Instance.new("Frame")
-store.Size = UDim2.fromOffset(170, 150)
-store.Position = UDim2.new(1, -182, 0.5, -75)
+-- Sized by its buttons (up to seven), and centred on the right edge whatever the count.
+store.Size = UDim2.fromOffset(170, 0)
+store.AutomaticSize = Enum.AutomaticSize.Y
+store.AnchorPoint = Vector2.new(1, 0.5)
+store.Position = UDim2.new(1, -12, 0.5, 0)
 store.BackgroundTransparency = 1
 store.Parent = gui
 local list = Instance.new("UIListLayout")

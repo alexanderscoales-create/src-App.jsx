@@ -1487,8 +1487,11 @@ coinsText.TextColor3 = Color3.fromRGB(255, 220, 90)
 
 -- Store buttons (right)
 local store = Instance.new("Frame")
-store.Size = UDim2.fromOffset(170, 160)
-store.Position = UDim2.new(1, -182, 0.5, -80)
+-- Sized by its buttons, and centred on the right edge whatever the count.
+store.Size = UDim2.fromOffset(170, 0)
+store.AutomaticSize = Enum.AutomaticSize.Y
+store.AnchorPoint = Vector2.new(1, 0.5)
+store.Position = UDim2.new(1, -12, 0.5, 0)
 store.BackgroundTransparency = 1
 store.Parent = gui
 local layout = Instance.new("UIListLayout")
