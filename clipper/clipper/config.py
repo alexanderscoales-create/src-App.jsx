@@ -42,7 +42,19 @@ DEFAULTS: dict = {
         "uppercase": True, "max_words": 3, "max_chars": 16, "margin_v": 600,
         "margin_lr": 80, "hook_font_size": 68, "hook_margin_v": 300, "hook_duration": 3.0,
     },
-    "social": {"hashtags": ["#fyp", "#shorts"], "keyword_tags": 3},
+    "social": {"hashtags": ["#fyp", "#shorts"], "keyword_tags": 3, "mention": ""},
+    # Named campaign profiles: [campaigns.NAME] in clipper.toml, chosen with --campaign NAME.
+    "campaigns": {},
+}
+
+# Keys a [campaigns.NAME] table may set, and where each one lands in the config.
+CAMPAIGN_KEYS = {
+    "min_len": ("segment", "min_len"),
+    "max_len": ("segment", "max_len"),
+    "target_len": ("segment", "target_len"),
+    "top": ("select", "top"),
+    "mention": ("social", "mention"),
+    "layout": ("render", "layout"),
 }
 
 
@@ -54,16 +66,57 @@ def deep_merge(base: dict, override: dict, path: str = "", warn=None) -> dict:
     out = copy.deepcopy(base)
     for key, val in override.items():
         where = f"{path}.{key}" if path else key
+        free_form = path.startswith("score.weights") or path == "campaigns"
         if key not in out:
-            if warn and not path.startswith("score.weights"):
+            if warn and not free_form:
                 warn(f"[config] unknown key '{where}' ignored")
-            if path.startswith("score.weights"):
-                out[key] = val
+            if free_form:
+                out[key] = copy.deepcopy(val)
             continue
         if isinstance(out[key], dict) and isinstance(val, dict):
             out[key] = deep_merge(out[key], val, where, warn)
         else:
             out[key] = val
+    return out
+
+
+def apply_campaign(cfg: dict, name: str | None) -> dict:
+    """Apply a [campaigns.NAME] profile: its rules override the general settings,
+    and its hashtags are added to (not replacing) the general ones."""
+    if not name:
+        return cfg
+    campaigns = cfg.get("campaigns") or {}
+    lookup = {k.lower(): k for k in campaigns}
+    key = lookup.get(name.lower())
+    if key is None:
+        known = ", ".join(sorted(campaigns)) or "none defined in clipper.toml"
+        raise ConfigError(f"Unknown campaign '{name}'. Available: {known}")
+    prof = campaigns[key]
+    if not isinstance(prof, dict):
+        raise ConfigError(f"[campaigns.{key}] must be a table")
+    out = copy.deepcopy(cfg)
+    for field, value in prof.items():
+        if field == "hashtags":
+            if not isinstance(value, list):
+                raise ConfigError(f"[campaigns.{key}] hashtags must be a list")
+            merged = list(out["social"]["hashtags"])
+            for tag in value:
+                if str(tag).lower() not in (t.lower() for t in merged):
+                    merged.append(str(tag))
+            out["social"]["hashtags"] = merged
+        elif field in CAMPAIGN_KEYS:
+            section, k = CAMPAIGN_KEYS[field]
+            out[section][k] = value
+        elif field == "notes":
+            continue  # free text for you: payout rate, links, rules
+        else:
+            raise ConfigError(f"[campaigns.{key}] unknown key '{field}' "
+                              f"(allowed: hashtags, notes, {', '.join(CAMPAIGN_KEYS)})")
+    seg = out["segment"]
+    if seg["min_len"] > seg["max_len"]:
+        raise ConfigError(f"[campaigns.{key}] min_len is greater than max_len")
+    seg["target_len"] = min(max(seg["target_len"], seg["min_len"]), seg["max_len"])
+    out["campaign"] = key
     return out
 
 

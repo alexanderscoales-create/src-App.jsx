@@ -23,6 +23,9 @@ to too under until up upon us very want was wasn't way we we'd we'll we're we've
 weren't what what's when when's where where's which while who who's whom why why's will with
 won't would wouldn't yeah yes yet you you'd you'll you're you've your yours yourself
 yourselves okay ok um uh actually basically literally gonna wanna gotta
+tell tells told telling nobody everybody everyone someone anyone thing things here there
+make makes made making take takes took give gives gave keep keeps kept start starts
+look looks looked come comes came going doing saying said says talk talks talking
 """.split())
 
 
@@ -51,6 +54,10 @@ def hashtags(c: Candidate, base: list[str], k: int = 3) -> list[str]:
     return tags
 
 
-def caption_suggestion(c: Candidate, base_tags: list[str], k: int = 3) -> str:
+def caption_suggestion(c: Candidate, base_tags: list[str], k: int = 3, mention: str = "") -> str:
     line = (c.caption or c.title).strip()
-    return f"{line} {' '.join(hashtags(c, base_tags, k))}".strip()
+    credit = mention.strip()
+    if credit and not credit.startswith("@"):
+        credit = "@" + credit
+    parts = [line, credit, " ".join(hashtags(c, base_tags, k))]
+    return " ".join(p for p in parts if p).strip()

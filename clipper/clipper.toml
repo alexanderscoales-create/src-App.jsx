@@ -76,5 +76,18 @@ hook_margin_v = 300         # px from the top
 hook_duration = 3.0
 
 [social]
-hashtags = ["#fyp", "#shorts"]  # always added; put campaign-required tags here
+hashtags = ["#fyp", "#shorts"]  # always added
 keyword_tags = 3                # extra hashtags picked from the clip's words
+mention = ""                    # e.g. "@creator": added to every caption
+
+# Campaign profiles: one per clipping campaign, chosen with --campaign NAME.
+# Copy each campaign's rules from its brief so no clip gets rejected for a missing tag.
+# Allowed keys: min_len, max_len, target_len, top, layout, mention, hashtags, notes.
+# hashtags here are ADDED to [social] hashtags.
+#
+# [campaigns.example]
+# notes = "CPM and rules copied from the brief on 2026-12-08"
+# min_len = 15
+# max_len = 45
+# mention = "@creatorhandle"
+# hashtags = ["#creatorname", "#podcast"]

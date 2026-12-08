@@ -10,7 +10,7 @@ from pathlib import Path
 
 from clipper import __version__
 from clipper.audio import LoudnessProfile, leading_silence, loudness_profile
-from clipper.config import ConfigError, load_config
+from clipper.config import ConfigError, apply_campaign, load_config
 from clipper.ffmpeg import FFmpegError, find_tool, probe
 from clipper.llm import rerank
 from clipper.render import RenderOptions, render_clip
@@ -38,6 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("input", help="video file path or URL (URLs need yt-dlp)")
     p.add_argument("-o", "--out-dir", help="parent folder for run output (default: output)")
     p.add_argument("-c", "--config", help="path to clipper.toml (default: ./clipper.toml)")
+    p.add_argument("--campaign", help="apply a [campaigns.NAME] profile from clipper.toml "
+                   "(its length limits, required hashtags and @mention)")
     p.add_argument("-t", "--transcript", help="existing transcript (.srt, .vtt or .json words) "
                                               "instead of running whisper")
     p.add_argument("-m", "--model", help="faster-whisper model (default: small)")
@@ -122,9 +124,15 @@ def run(args: argparse.Namespace) -> int:
     warn = lambda msg: print(msg, file=sys.stderr, flush=True)  # noqa: E731
 
     cfg, cfg_path = load_config(args.config, warn=warn)
+    cfg = apply_campaign(cfg, args.campaign)
     cfg = apply_overrides(cfg, args)
     if cfg_path:
         log(f"Config: {cfg_path}")
+    if cfg.get("campaign"):
+        seg = cfg["segment"]
+        log(f"Campaign: {cfg['campaign']} ({seg['min_len']:.0f}-{seg['max_len']:.0f}s, "
+            f"tags {' '.join(cfg['social']['hashtags'])}"
+            f"{', mention ' + cfg['social']['mention'] if cfg['social']['mention'] else ''})")
     find_tool("ffmpeg")
     find_tool("ffprobe")
 
@@ -210,7 +218,8 @@ def run(args: argparse.Namespace) -> int:
                 log(f"  [{clip_id}] trimmed {trim:.2f}s of leading silence")
         c.start = start
         filename = f"{clip_id}_{safe_name(c.title, 40)}.mp4"
-        caption = caption_suggestion(c, base_tags, int(cfg["social"]["keyword_tags"]))
+        caption = caption_suggestion(c, base_tags, int(cfg["social"]["keyword_tags"]),
+                                     mention=str(cfg["social"].get("mention") or ""))
         log(f"[{clip_id}] {hms(c.start)} -> {hms(c.end)} ({c.duration:.1f}s) "
             f"score {c.score:.1f}: {c.title}")
         if c.reasons and not args.quiet:
