@@ -18,6 +18,7 @@ type Store = {
 	profiles: { [Player]: { [string]: any } },
 	saving: { [Player]: boolean }, -- a save is in flight
 	releasing: { [Player]: boolean }, -- leaving: autosave must not start
+	releasingIds: { [number]: boolean }, -- UserIds whose leave-save is still in flight
 	loaded: BindableEvent,
 }
 
@@ -74,6 +75,7 @@ function PlayerData.new(storeName: string, template: { [string]: any })
 		profiles = {},
 		saving = {},
 		releasing = {},
+		releasingIds = {},
 		loaded = Instance.new("BindableEvent"),
 	}
 	return setmetatable(self, PlayerData)
@@ -84,6 +86,13 @@ local function key(player: Player): string
 end
 
 function PlayerData.load(self: Store, player: Player): { [string]: any }?
+	-- Rejoined this same server before their leave-save landed? Wait for it, or we'd
+	-- read an older autosave (lost progress, daily rewards paid twice).
+	local waited = 0
+	while self.releasingIds[player.UserId] and waited < 30 do
+		task.wait(0.2)
+		waited += 0.2
+	end
 	local data: { [string]: any }? = nil
 	local store = self.store
 	if store then
@@ -198,9 +207,11 @@ end
 function PlayerData.release(self: Store, player: Player)
 	if self.profiles[player] then
 		self.releasing[player] = true
+		self.releasingIds[player.UserId] = true
 		self:save(player, true) -- waits for any in-flight autosave first
 		self.profiles[player] = nil
 		self.releasing[player] = nil
+		self.releasingIds[player.UserId] = nil
 	end
 end
 

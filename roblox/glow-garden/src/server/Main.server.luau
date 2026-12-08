@@ -76,6 +76,8 @@ type Plot = {
 	sign: TextLabel,
 }
 
+-- Defined with the leaderboard further down; used when a player leaves.
+local submitScore: (Player) -> ()
 local plots: { Plot } = {}
 -- Set once refreshPlot/pushState exist (they are defined after the plots are built).
 local refreshPlotLater: (Plot, Player) -> () = function() end
@@ -836,6 +838,7 @@ Players.PlayerRemoving:Connect(function(player)
 	if profile then
 		profile.LastSeen = os.time()
 	end
+	task.spawn(submitScore, player) -- final score before the profile is released
 	randomAllowed[player] = nil
 	charmCooldown[player] = nil
 	local plot = plotOf[player]
@@ -860,7 +863,7 @@ local MAX_SCORE = 9e15 -- OrderedDataStore holds integers; cap well inside the s
 local boardPart = part({
 	Name = "BrightestGardens",
 	Size = Vector3.new(16, 11, 1),
-	CFrame = CFrame.new(0, 9, -14),
+	CFrame = CFrame.new(0, 13, -14),
 	Material = Enum.Material.SmoothPlastic,
 	Color = Color3.fromRGB(25, 22, 40),
 	Parent = Workspace,
@@ -880,6 +883,26 @@ boardText.TextYAlignment = Enum.TextYAlignment.Top
 boardText.Text = "  Brightest Gardens (all time)\n  loading..."
 boardText.Parent = boardGui
 
+boardGui.LightInfluence = 0 -- stay readable at night
+
+-- Never lower a stored score (e.g. if a profile ever loads empty).
+submitScore = function(p: Player)
+	local store = lifetimeBoard
+	local profile = data:get(p)
+	if not store or not profile then
+		return
+	end
+	local score = math.floor(math.min(profile.LifetimeGlow, MAX_SCORE))
+	pcall(function()
+		store:UpdateAsync(tostring(p.UserId), function(old: number?)
+			if old and old >= score then
+				return nil
+			end
+			return score
+		end)
+	end)
+end
+
 local nameCache: { [number]: string } = {}
 task.spawn(function()
 	while true do
@@ -887,13 +910,7 @@ task.spawn(function()
 		if store then
 			-- Submit everyone in this server, then read the top 10.
 			for _, p in Players:GetPlayers() do
-				local profile = data:get(p)
-				if profile then
-					local score = math.floor(math.min(profile.LifetimeGlow, MAX_SCORE))
-					pcall(function()
-						store:SetAsync(tostring(p.UserId), score)
-					end)
-				end
+				submitScore(p)
 			end
 			local ok, pages = pcall(function()
 				return store:GetSortedAsync(false, 10)
@@ -906,7 +923,9 @@ task.spawn(function()
 					if not name then
 						local okName, result = pcall(Players.GetNameFromUserIdAsync, Players, userId)
 						name = if okName then result else "?"
-						nameCache[userId] = name
+						if okName then
+							nameCache[userId] = name -- don't cache failures (throttling)
+						end
 					end
 					table.insert(lines, `  {rank}. {name}   ✦ {Economy.format(entry.value)}`)
 				end
