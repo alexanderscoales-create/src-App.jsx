@@ -243,7 +243,9 @@ end
 
 -- Starfall: server-wide event. Natural every few minutes, or summoned by a purchase.
 local starfallEndsAt = 0
-local lastStarfallEnded = os.clock()
+-- First Starfall comes ~4 minutes after the server starts (new players should see the
+-- game's best moment early), then every StarfallEverySeconds after each one ends.
+local lastStarfallEnded = os.clock() - math.max(0, Config.StarfallEverySeconds - Config.FirstStarfallSeconds)
 
 local function starfallActive(): boolean
 	return os.clock() < starfallEndsAt

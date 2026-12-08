@@ -19,6 +19,7 @@ local Config = {
 
 	StarfallEverySeconds = 12 * 60, -- natural event cadence
 	StarfallDurationSeconds = 120,
+	FirstStarfallSeconds = 4 * 60, -- first event after a server starts
 
 	MaxPlots = 8,
 	PlotRadius = 90,

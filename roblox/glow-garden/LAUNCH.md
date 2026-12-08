@@ -45,7 +45,7 @@ night mid-Starfall, with the text "STARFALL!" (one word, big).
 |---|---|---|
 | D1 retention | ≥ 20% | The first 2 minutes are too slow: lower the pod 2 unlock cost |
 | D7 retention | ≥ 5% | Add a reason to return (the next winter charm, a streak reward) |
-| Avg session | ≥ 12 min | Make the first Starfall come sooner (say at 4 minutes, not 12) |
+| Avg session | ≥ 12 min | Shorten `FirstStarfallSeconds` or `StarfallEverySeconds` in Config |
 | Payer conversion | ≥ 1% | Show the Starter Pack once, after the first Bloom |
 
 These targets are rules of thumb for small games, not Roblox-published benchmarks.
