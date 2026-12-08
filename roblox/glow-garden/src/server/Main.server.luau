@@ -407,6 +407,19 @@ local function updateSign(plot: Plot)
 	plot.sign.Text = `{player.DisplayName}'s Garden\n✦ {Charms.ownedCount(profile.Charms)}/{#Charms.List} charms · ★ {mutations} mutations · Bloom {profile.Blooms}`
 end
 
+-- Never leave a player with no pods and too little glow to unlock one (softlock),
+-- e.g. old saves from before the starting-glow fix, or charms bought first.
+local function ensureNotStuck(profile: { [string]: any })
+	for _, level in profile.Pods do
+		if level > 0 then
+			return
+		end
+	end
+	if profile.Glow < Economy.baseCost(1) and profile.Stored < 1 then
+		profile.Glow = Economy.baseCost(1)
+	end
+end
+
 local function ownerOf(plot: Plot, player: Player): { [string]: any }?
 	if plot.owner ~= player then
 		return nil
@@ -612,6 +625,7 @@ buyCharmFunction.OnServerInvoke = function(player: Player, id: unknown): (boolea
 	end
 	profile.Glow -= price
 	profile.Charms[id] = true
+	ensureNotStuck(profile)
 	if charm.rarity == "Legendary" or charm.rarity == "Epic" then
 		toastEvent:FireAllClients(`{player.DisplayName} got the {charm.rarity} {charm.name}!`)
 	end
@@ -760,6 +774,7 @@ local function onPlayerAdded(player: Player)
 		end
 	end
 	profile.LastSeen = os.time()
+	ensureNotStuck(profile)
 
 	-- Auto-assign a free plot; the claim pads are for anyone who arrives when one frees up.
 	for _, plot in plots do
@@ -778,7 +793,7 @@ local function onPlayerAdded(player: Player)
 			character:WaitForChild("HumanoidRootPart")
 			task.defer(function()
 				-- In front of the plot, beside the claim pad, facing the garden.
-				character:PivotTo(plot.facing * CFrame.new(0, 4, -12))
+				character:PivotTo(plot.facing * CFrame.new(0, 4, -12) * CFrame.Angles(0, math.pi, 0))
 			end)
 		end
 		player.CharacterAdded:Connect(moveToPlot)

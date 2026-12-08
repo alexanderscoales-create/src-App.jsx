@@ -172,15 +172,18 @@ function PlayerData.save(self: Store, player: Player, release: boolean?): boolea
 	end
 	self.saving[player] = true
 	local jobId = if RunService:IsStudio() then "studio" else game.JobId
+	-- If the player left (or is leaving) while this save waited, never re-take the lock.
+	local releaseLock = release or self.releasing[player] or self.profiles[player] == nil
 	local snapshot = deepCopy(profile)
-	snapshot._lock = if release then nil else { job = jobId, t = os.time() }
+	snapshot._lock = if releaseLock then nil else { job = jobId, t = os.time() }
 	local cancelled = false
 	local ok = withRetries("save", function()
 		cancelled = false
 		store:UpdateAsync(key(player), function(old: any)
-			if type(old) == "table" and old._lock and old._lock.job ~= jobId then
+			-- UpdateAsync may call this more than once: decide afresh every time.
+			cancelled = type(old) == "table" and old._lock ~= nil and old._lock.job ~= jobId
+			if cancelled then
 				-- Someone else took the lock (we were considered crashed). Don't clobber.
-				cancelled = true
 				return nil
 			end
 			return snapshot

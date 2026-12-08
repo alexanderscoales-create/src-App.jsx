@@ -173,7 +173,7 @@ cartLayout.Parent = cartList
 
 local showMessage: (string) -> () = function() end
 
-local cartKey = ""
+local cartKey = "\0" -- sentinel: never equals a real key (even an empty cart)
 local cartButtons: { [string]: { button: TextButton, price: number } } = {}
 
 local function renderCart()
@@ -253,7 +253,7 @@ end
 
 local cartButton = storeButton("Charm Cart", Color3.fromRGB(150, 110, 60), function()
 	cartPanel.Visible = not cartPanel.Visible
-	cartKey = "" -- force a fresh build when opened
+	cartKey = "\0" -- force a fresh build when opened
 	renderCart()
 end)
 cartButton.LayoutOrder = -2

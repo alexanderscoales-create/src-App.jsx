@@ -109,7 +109,15 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 			for k, change in changes do
 				local current = profile[k]
 				if type(change.old) == "number" and type(change.new) == "number" and type(current) == "number" then
-					profile[k] = current - (change.new - change.old) -- undo the delta, keep later earnings
+					-- Undo the delta, keep later earnings; never go below zero.
+					profile[k] = math.max(0, current - (change.new - change.old))
+				elseif type(change.old) == "table" and type(change.new) == "table" and type(current) == "table" then
+					-- Undo only the sub-keys the grant changed (keep other changes made meanwhile).
+					for sk, newValue in change.new do
+						if not sameValue(change.old[sk], newValue) then
+							current[sk] = change.old[sk]
+						end
+					end
 				else
 					profile[k] = change.old
 				end
