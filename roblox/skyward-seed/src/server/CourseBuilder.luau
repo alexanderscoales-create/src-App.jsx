@@ -91,27 +91,10 @@ local function hookCrumble(part: BasePart)
 	end)
 end
 
+-- Bounce pads are applied by the client (client/Bounce.client.luau): each player's
+-- client owns its character's physics, so a velocity set here would be overwritten.
 local function hookBounce(part: BasePart)
-	local last: { [Model]: number } = {}
-	part.Touched:Connect(function(hit)
-		local character = hit.Parent
-		if not character or not character:IsA("Model") then
-			return
-		end
-		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not root then
-			return
-		end
-		local now = os.clock()
-		if (last[character] or 0) > now - 0.5 then
-			return
-		end
-		last[character] = now
-		-- Velocity for ~BOUNCE_RISE + 3 studs: v = sqrt(2 g h)
-		local h = Course.BOUNCE_RISE + 3
-		local v = math.sqrt(2 * Workspace.Gravity * h)
-		root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, v, root.AssemblyLinearVelocity.Z)
-	end)
+	part:SetAttribute("BounceHeight", Course.BOUNCE_RISE + 3)
 end
 
 function CourseBuilder.build(platforms: { Course.Platform }, stageCount: number): Built

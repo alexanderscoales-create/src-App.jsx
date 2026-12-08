@@ -50,7 +50,7 @@ ReplicatedStorage:SetAttribute("Day", day)
 ReplicatedStorage:SetAttribute("StageCount", Config.StageCount)
 
 -- Per-session run state
-type Run = { checkpoint: number, startedAt: number, assisted: boolean }
+type Run = { checkpoint: number, startedAt: number, assisted: boolean, lastCheckpointAt: number }
 local runs: { [Player]: Run } = {}
 
 local function coinMultiplier(player: Player): number
@@ -147,7 +147,7 @@ local function sendToCheckpoint(player: Player)
 end
 
 local function startRun(player: Player)
-	runs[player] = { checkpoint = 0, startedAt = os.time(), assisted = false }
+	runs[player] = { checkpoint = 0, startedAt = os.time(), assisted = false, lastCheckpointAt = os.clock() }
 	sendToCheckpoint(player)
 	pushState(player)
 end
@@ -237,6 +237,12 @@ for index, part in built.parts do
 				return
 			end
 			touchDebounce[player] = now
+			-- Anti-teleport: 10 platforms can't be climbed faster than this. A skip
+			-- (which sets lastCheckpointAt) also counts as arriving at that checkpoint.
+			if now - run.lastCheckpointAt < Config.MinSecondsPerCheckpoint then
+				return
+			end
+			run.lastCheckpointAt = now
 
 			if kind == "summit" then
 				run.checkpoint = index
@@ -323,9 +329,19 @@ if Config.DevProducts.SkipCheckpoint ~= 0 then
 		end
 		local nextCp = math.min(run.checkpoint + Config.CheckpointEvery, Config.StageCount - 1)
 		nextCp = Course.checkpointFor(nextCp, Config.CheckpointEvery)
+		if nextCp <= run.checkpoint then
+			-- No checkpoint left to skip to (last section or summit). Refusing would make
+			-- Roblox retry the receipt forever, so give coins instead of nothing.
+			_profile.Coins += Config.SkipFallbackCoins
+			return function()
+				toastEvent:FireClient(player, `No checkpoint left to skip to: +{Config.SkipFallbackCoins} coins instead`)
+				pushState(player)
+			end
+		end
 		return function()
 			run.checkpoint = math.max(run.checkpoint, nextCp)
 			run.assisted = true
+			run.lastCheckpointAt = os.clock()
 			sendToCheckpoint(player)
 			pushState(player)
 		end

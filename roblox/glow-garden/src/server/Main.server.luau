@@ -20,7 +20,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local Purchases = require(script.Parent.Purchases)
 
 local TEMPLATE = {
-	Glow = 0,
+	Glow = Economy.baseCost(1), -- exactly enough to unlock the first pod (0 would softlock: no pods, no income)
 	Stored = 0, -- in the lantern, not yet collected
 	Pods = { 0, 0, 0, 0, 0, 0 },
 	Charms = {}, -- [charmId] = true; survives Bloom
@@ -61,6 +61,7 @@ local POD_NAMES = { "Moss Bulb", "Dew Lily", "Dusk Fern", "Petal Lamp", "Sun See
 type Plot = {
 	index: number,
 	model: Model,
+	facing: CFrame,
 	owner: Player?,
 	pods: { BasePart },
 	podPrompts: { ProximityPrompt },
@@ -207,6 +208,7 @@ for i = 1, Config.MaxPlots do
 	local plot: Plot = {
 		index = i,
 		model = model,
+		facing = facing,
 		owner = nil,
 		pods = pods,
 		podPrompts = podPrompts,
@@ -464,7 +466,7 @@ for _, plot in plots do
 			return
 		end
 		profile.Blooms += 1
-		profile.Glow = 0
+		profile.Glow = Economy.baseCost(1) -- seed glow so the reset garden can restart
 		profile.Stored = 0
 		profile.EarnedThisBloom = 0
 		profile.Pods = { 0, 0, 0, 0, 0, 0 }
@@ -692,15 +694,33 @@ if Config.DevProducts.StarterPack ~= 0 then
 		end
 	end
 end
+-- Random-outcome products. The buttons are hidden for restricted players, but an
+-- exploiter can still prompt the purchase, so the server checks too. Refusing a
+-- receipt makes Roblox retry it forever, so a restricted buyer gets a fixed,
+-- non-random Glow Pack equivalent instead.
+local function glowPackInstead(player: Player, profile: { [string]: any }): () -> ()
+	local amount = math.max(Config.GlowPackMinimum, math.floor(rateOf(player, profile) * Config.GlowPackMinutes * 60))
+	addGlow(profile, amount)
+	return function()
+		toastEvent:FireClient(player, `+{Economy.format(amount)} glow`)
+		pushState(player)
+	end
+end
 if Config.DevProducts.RestockCart ~= 0 then
-	handlers[Config.DevProducts.RestockCart] = function(player, _profile)
+	handlers[Config.DevProducts.RestockCart] = function(player, profile)
+		if not canBuyRandom(player) then
+			return glowPackInstead(player, profile)
+		end
 		return function()
 			restockCart(player.DisplayName)
 		end
 	end
 end
 if Config.DevProducts.SummonStarfall ~= 0 then
-	handlers[Config.DevProducts.SummonStarfall] = function(player, _profile)
+	handlers[Config.DevProducts.SummonStarfall] = function(player, profile)
+		if not canBuyRandom(player) then
+			return glowPackInstead(player, profile)
+		end
 		return function()
 			startStarfall(Config.StarfallDurationSeconds, player.DisplayName)
 		end
@@ -757,7 +777,8 @@ local function onPlayerAdded(player: Player)
 		local function moveToPlot(character: Model)
 			character:WaitForChild("HumanoidRootPart")
 			task.defer(function()
-				character:PivotTo(plot.model:GetPivot() * CFrame.new(0, 5, -16))
+				-- In front of the plot, beside the claim pad, facing the garden.
+				character:PivotTo(plot.facing * CFrame.new(0, 4, -12))
 			end)
 		end
 		player.CharacterAdded:Connect(moveToPlot)

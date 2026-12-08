@@ -12,12 +12,14 @@ local Config = {
 		DoubleCoins = 0,
 	},
 	CoinPackAmount = 500,
+	SkipFallbackCoins = 150, -- if a skip is bought with no checkpoint ahead
 
 	-- Course
 	StageCount = 100, -- platforms per daily tower; the last one is the summit
 	CheckpointEvery = 10,
 	StartPosition = { x = 0, y = 6, z = 0 },
 	FallDistance = 35, -- studs below your checkpoint before you are returned to it
+	MinSecondsPerCheckpoint = 6, -- anti-teleport: faster than this between checkpoints is ignored
 
 	-- Rewards
 	CoinsPerCheckpoint = 10,

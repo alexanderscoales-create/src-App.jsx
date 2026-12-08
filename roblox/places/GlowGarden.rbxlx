@@ -1,4 +1,4 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Workspace" referent="RBX00000016"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX00000014"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3><Color3uint8 name="Color3uint8">4284702562</Color3uint8></Properties></Item><Item class="SpawnLocation" referent="RBX00000015"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>20</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><Color3uint8 name="Color3uint8">4283144011</Color3uint8></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX0000001B"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX0000001A"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX00000017"><Properties><string name="Name">Charms</string><ProtectedString name="Source"><![CDATA[--!strict
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Workspace" referent="RBX00000017"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX00000015"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3><Color3uint8 name="Color3uint8">4284702562</Color3uint8></Properties></Item><Item class="SpawnLocation" referent="RBX00000016"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>20</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><Color3uint8 name="Color3uint8">4283144011</Color3uint8></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX0000001C"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX0000001B"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX00000018"><Properties><string name="Name">Charms</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Charms: the collection layer, sold from a shared Charm Cart that restocks
 -- every few minutes with a random selection.
 --
@@ -131,7 +131,7 @@ function Charms.countOfRarity(rarity: string, month: number): number
 end
 
 return Charms
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000018"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000019"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Replace the 0 IDs with your own from Creator Dashboard (Monetization).
 
 local Config = {
@@ -162,7 +162,7 @@ local Config = {
 }
 
 return Config
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000019"><Properties><string name="Name">Economy</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000001A"><Properties><string name="Name">Economy</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Pure economy maths (no Roblox APIs) so balance can be unit tested and tuned
 -- in one place. Tuned by simulation: a greedy player reaches the first Bloom in
 -- ~48 min of active play, then ~77, ~140 and ~285 min (offline growth shortens this).
@@ -267,7 +267,7 @@ function Economy.format(n: number): string
 end
 
 return Economy
-]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX00000020"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX0000001F"><Properties><string name="Name">Server</string></Properties><Item class="Script" referent="RBX0000001C"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX00000021"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX00000020"><Properties><string name="Name">Server</string></Properties><Item class="Script" referent="RBX0000001D"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Glow Garden: a cosy idle game. Grow six glowing pods on your own plot, fill
 -- your lantern, upgrade, then Bloom (rebirth) for a permanent multiplier.
 -- Every action goes through server-side ProximityPrompts, so there are no
@@ -289,7 +289,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local Purchases = require(script.Parent.Purchases)
 
 local TEMPLATE = {
-	Glow = 0,
+	Glow = Economy.baseCost(1), -- exactly enough to unlock the first pod (0 would softlock: no pods, no income)
 	Stored = 0, -- in the lantern, not yet collected
 	Pods = { 0, 0, 0, 0, 0, 0 },
 	Charms = {}, -- [charmId] = true; survives Bloom
@@ -330,6 +330,7 @@ local POD_NAMES = { "Moss Bulb", "Dew Lily", "Dusk Fern", "Petal Lamp", "Sun See
 type Plot = {
 	index: number,
 	model: Model,
+	facing: CFrame,
 	owner: Player?,
 	pods: { BasePart },
 	podPrompts: { ProximityPrompt },
@@ -476,6 +477,7 @@ for i = 1, Config.MaxPlots do
 	local plot: Plot = {
 		index = i,
 		model = model,
+		facing = facing,
 		owner = nil,
 		pods = pods,
 		podPrompts = podPrompts,
@@ -733,7 +735,7 @@ for _, plot in plots do
 			return
 		end
 		profile.Blooms += 1
-		profile.Glow = 0
+		profile.Glow = Economy.baseCost(1) -- seed glow so the reset garden can restart
 		profile.Stored = 0
 		profile.EarnedThisBloom = 0
 		profile.Pods = { 0, 0, 0, 0, 0, 0 }
@@ -961,15 +963,33 @@ if Config.DevProducts.StarterPack ~= 0 then
 		end
 	end
 end
+-- Random-outcome products. The buttons are hidden for restricted players, but an
+-- exploiter can still prompt the purchase, so the server checks too. Refusing a
+-- receipt makes Roblox retry it forever, so a restricted buyer gets a fixed,
+-- non-random Glow Pack equivalent instead.
+local function glowPackInstead(player: Player, profile: { [string]: any }): () -> ()
+	local amount = math.max(Config.GlowPackMinimum, math.floor(rateOf(player, profile) * Config.GlowPackMinutes * 60))
+	addGlow(profile, amount)
+	return function()
+		toastEvent:FireClient(player, `+{Economy.format(amount)} glow`)
+		pushState(player)
+	end
+end
 if Config.DevProducts.RestockCart ~= 0 then
-	handlers[Config.DevProducts.RestockCart] = function(player, _profile)
+	handlers[Config.DevProducts.RestockCart] = function(player, profile)
+		if not canBuyRandom(player) then
+			return glowPackInstead(player, profile)
+		end
 		return function()
 			restockCart(player.DisplayName)
 		end
 	end
 end
 if Config.DevProducts.SummonStarfall ~= 0 then
-	handlers[Config.DevProducts.SummonStarfall] = function(player, _profile)
+	handlers[Config.DevProducts.SummonStarfall] = function(player, profile)
+		if not canBuyRandom(player) then
+			return glowPackInstead(player, profile)
+		end
 		return function()
 			startStarfall(Config.StarfallDurationSeconds, player.DisplayName)
 		end
@@ -1026,7 +1046,8 @@ local function onPlayerAdded(player: Player)
 		local function moveToPlot(character: Model)
 			character:WaitForChild("HumanoidRootPart")
 			task.defer(function()
-				character:PivotTo(plot.model:GetPivot() * CFrame.new(0, 5, -16))
+				-- In front of the plot, beside the claim pad, facing the garden.
+				character:PivotTo(plot.facing * CFrame.new(0, 4, -12))
 			end)
 		end
 		player.CharacterAdded:Connect(moveToPlot)
@@ -1062,7 +1083,7 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 data:startAutosave(Config.AutosaveSeconds)
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000001D"><Properties><string name="Name">PlayerData</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000001E"><Properties><string name="Name">PlayerData</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Small, careful DataStore wrapper:
 --  * UpdateAsync everywhere (no blind SetAsync overwrites)
 --  * soft session lock so two servers don't fight over one player's data
@@ -1080,6 +1101,8 @@ type Store = {
 	store: DataStore?,
 	template: { [string]: any },
 	profiles: { [Player]: { [string]: any } },
+	saving: { [Player]: boolean }, -- a save is in flight
+	releasing: { [Player]: boolean }, -- leaving: autosave must not start
 	loaded: BindableEvent,
 }
 
@@ -1134,6 +1157,8 @@ function PlayerData.new(storeName: string, template: { [string]: any })
 		store = if ok then store else nil,
 		template = template,
 		profiles = {},
+		saving = {},
+		releasing = {},
 		loaded = Instance.new("BindableEvent"),
 	}
 	return setmetatable(self, PlayerData)
@@ -1189,6 +1214,20 @@ function PlayerData.load(self: Store, player: Player): { [string]: any }?
 	end
 
 	if not player:IsDescendantOf(Players) then
+		-- Left while loading: give the lock back so their next join isn't delayed.
+		local s = self.store
+		if s and data then
+			local jobId = if RunService:IsStudio() then "studio" else game.JobId
+			pcall(function()
+				s:UpdateAsync(key(player), function(old: any)
+					if type(old) == "table" and old._lock and old._lock.job == jobId then
+						old._lock = nil
+						return old
+					end
+					return nil
+				end)
+			end)
+		end
 		return nil
 	end
 	local profile: { [string]: any } = data or {}
@@ -1210,26 +1249,40 @@ function PlayerData.save(self: Store, player: Player, release: boolean?): boolea
 	if not profile or not store then
 		return store == nil -- nothing to save in Studio-without-API counts as success
 	end
+	-- One save at a time per player, so an older snapshot can never land after a newer one.
+	local waited = 0
+	while self.saving[player] and waited < 30 do
+		task.wait(0.1)
+		waited += 0.1
+	end
+	self.saving[player] = true
 	local jobId = if RunService:IsStudio() then "studio" else game.JobId
 	local snapshot = deepCopy(profile)
 	snapshot._lock = if release then nil else { job = jobId, t = os.time() }
+	local cancelled = false
 	local ok = withRetries("save", function()
+		cancelled = false
 		store:UpdateAsync(key(player), function(old: any)
 			if type(old) == "table" and old._lock and old._lock.job ~= jobId then
 				-- Someone else took the lock (we were considered crashed). Don't clobber.
+				cancelled = true
 				return nil
 			end
 			return snapshot
 		end)
 		return true
 	end)
-	return ok
+	self.saving[player] = nil
+	-- A cancelled write did not save anything: report failure so purchases aren't granted.
+	return ok and not cancelled
 end
 
 function PlayerData.release(self: Store, player: Player)
 	if self.profiles[player] then
-		self:save(player, true)
+		self.releasing[player] = true
+		self:save(player, true) -- waits for any in-flight autosave first
 		self.profiles[player] = nil
+		self.releasing[player] = nil
 	end
 end
 
@@ -1238,7 +1291,9 @@ function PlayerData.startAutosave(self: Store, seconds: number)
 		while true do
 			task.wait(seconds)
 			for player in self.profiles do
-				task.spawn(self.save, self, player)
+				if not self.saving[player] and not self.releasing[player] then
+					task.spawn(self.save, self, player)
+				end
 			end
 		end
 	end)
@@ -1247,6 +1302,7 @@ function PlayerData.startAutosave(self: Store, seconds: number)
 		for player in self.profiles do
 			pending += 1
 			task.spawn(function()
+				self.releasing[player] = true
 				self:save(player, true)
 				pending -= 1
 			end)
@@ -1259,7 +1315,7 @@ function PlayerData.startAutosave(self: Store, seconds: number)
 end
 
 return PlayerData
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000001E"><Properties><string name="Name">Purchases</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000001F"><Properties><string name="Name">Purchases</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Idempotent developer-product handling + cached game-pass ownership.
 -- Rule: only return PurchaseGranted after the grant is saved. Roblox retries
 -- NotProcessedYet receipts later, and the recorded PurchaseId stops double grants.
@@ -1276,6 +1332,23 @@ export type Handler = (Player, { [string]: any }) -> ((() -> ()) | boolean)?
 local HISTORY_LIMIT = 100
 
 local passCache: { [Player]: { [number]: boolean } } = {}
+
+local function sameValue(a: any, b: any): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b
+	end
+	for k, v in a do
+		if not sameValue(v, b[k]) then
+			return false
+		end
+	end
+	for k in b do
+		if a[k] == nil then
+			return false
+		end
+	end
+	return true
+end
 
 function Purchases.ownsPass(player: Player, passId: number): boolean
 	if passId == 0 then
@@ -1321,6 +1394,7 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 			if not ok then
 				warn(`[Purchases] handler error: {after}`)
 			end
+			-- Nothing has yielded yet, so a full restore is safe here.
 			for k in profile do
 				profile[k] = nil
 			end
@@ -1329,6 +1403,19 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 			end
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
+		-- Record exactly what the grant changed, so a failed save can undo only that
+		-- (progress earned while the save was yielding must survive).
+		local changes: { [string]: { old: any, new: any } } = {}
+		for k, v in profile do
+			if k ~= "Purchases" and not sameValue(backup[k], v) then
+				changes[k] = { old = backup[k], new = playerData.deepCopy(v) }
+			end
+		end
+		for k, v in backup do
+			if profile[k] == nil and k ~= "Purchases" then
+				changes[k] = { old = v, new = nil }
+			end
+		end
 
 		table.insert(profile.Purchases, receipt.PurchaseId)
 		while #profile.Purchases > HISTORY_LIMIT do
@@ -1336,11 +1423,17 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 		end
 
 		if not playerData:save(player) then
-			for k in profile do
-				profile[k] = nil
+			for k, change in changes do
+				local current = profile[k]
+				if type(change.old) == "number" and type(change.new) == "number" and type(current) == "number" then
+					profile[k] = current - (change.new - change.old) -- undo the delta, keep later earnings
+				else
+					profile[k] = change.old
+				end
 			end
-			for k, v in backup do
-				profile[k] = v
+			local i = table.find(profile.Purchases, receipt.PurchaseId)
+			if i then
+				table.remove(profile.Purchases, i)
 			end
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
@@ -1367,7 +1460,7 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 end
 
 return Purchases
-]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX00000024"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000021"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX00000023"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX00000022"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX00000025"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000022"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX00000024"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX00000023"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[--!strict
 -- HUD: wallet, lantern fill, production rate, bloom progress, store, toasts.
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -1542,12 +1635,34 @@ cartLayout.Parent = cartList
 
 local showMessage: (string) -> () = function() end
 
+local cartKey = ""
+local cartButtons: { [string]: { button: TextButton, price: number } } = {}
+
 local function renderCart()
 	if not state or not cartPanel.Visible then
 		return
 	end
 	cartTitle.Text = "Charm Cart"
 	cartSub.Text = `Your charms: {state.charmCount} · +{math.floor((state.charmMultiplier - 1) * 100 + 0.5)}% glow forever`
+	-- Rebuilding rows every second would eat clicks (press on one button, release on
+	-- its replacement), so rebuild only when the stock or ownership changes.
+	local parts = {}
+	for _, item in state.cart.items do
+		table.insert(parts, `{item.id}:{if item.owned then 1 else 0}`)
+	end
+	local key = table.concat(parts, ",")
+	if key == cartKey then
+		for _, item in state.cart.items do
+			local entry = cartButtons[item.id]
+			if entry and not item.owned then
+				entry.button.Text = `✦ {Economy.format(item.price)}`
+				entry.button.BackgroundColor3 = if state.glow >= item.price then Color3.fromRGB(60, 170, 120) else Color3.fromRGB(70, 80, 75)
+			end
+		end
+		return
+	end
+	cartKey = key
+	table.clear(cartButtons)
 	for _, child in cartList:GetChildren() do
 		if child:IsA("Frame") then
 			child:Destroy()
@@ -1583,6 +1698,7 @@ local function renderCart()
 		else
 			b.Text = `✦ {Economy.format(item.price)}`
 			b.BackgroundColor3 = if state.glow >= item.price then Color3.fromRGB(60, 170, 120) else Color3.fromRGB(70, 80, 75)
+			cartButtons[item.id] = { button = b, price = item.price }
 			local id = item.id
 			b.Activated:Connect(function()
 				local ok, success, message = pcall(function()
@@ -1599,6 +1715,7 @@ end
 
 local cartButton = storeButton("Charm Cart", Color3.fromRGB(150, 110, 60), function()
 	cartPanel.Visible = not cartPanel.Visible
+	cartKey = "" -- force a fresh build when opened
 	renderCart()
 end)
 cartButton.LayoutOrder = -2

@@ -173,12 +173,34 @@ cartLayout.Parent = cartList
 
 local showMessage: (string) -> () = function() end
 
+local cartKey = ""
+local cartButtons: { [string]: { button: TextButton, price: number } } = {}
+
 local function renderCart()
 	if not state or not cartPanel.Visible then
 		return
 	end
 	cartTitle.Text = "Charm Cart"
 	cartSub.Text = `Your charms: {state.charmCount} · +{math.floor((state.charmMultiplier - 1) * 100 + 0.5)}% glow forever`
+	-- Rebuilding rows every second would eat clicks (press on one button, release on
+	-- its replacement), so rebuild only when the stock or ownership changes.
+	local parts = {}
+	for _, item in state.cart.items do
+		table.insert(parts, `{item.id}:{if item.owned then 1 else 0}`)
+	end
+	local key = table.concat(parts, ",")
+	if key == cartKey then
+		for _, item in state.cart.items do
+			local entry = cartButtons[item.id]
+			if entry and not item.owned then
+				entry.button.Text = `✦ {Economy.format(item.price)}`
+				entry.button.BackgroundColor3 = if state.glow >= item.price then Color3.fromRGB(60, 170, 120) else Color3.fromRGB(70, 80, 75)
+			end
+		end
+		return
+	end
+	cartKey = key
+	table.clear(cartButtons)
 	for _, child in cartList:GetChildren() do
 		if child:IsA("Frame") then
 			child:Destroy()
@@ -214,6 +236,7 @@ local function renderCart()
 		else
 			b.Text = `✦ {Economy.format(item.price)}`
 			b.BackgroundColor3 = if state.glow >= item.price then Color3.fromRGB(60, 170, 120) else Color3.fromRGB(70, 80, 75)
+			cartButtons[item.id] = { button = b, price = item.price }
 			local id = item.id
 			b.Activated:Connect(function()
 				local ok, success, message = pcall(function()
@@ -230,6 +253,7 @@ end
 
 local cartButton = storeButton("Charm Cart", Color3.fromRGB(150, 110, 60), function()
 	cartPanel.Visible = not cartPanel.Visible
+	cartKey = "" -- force a fresh build when opened
 	renderCart()
 end)
 cartButton.LayoutOrder = -2

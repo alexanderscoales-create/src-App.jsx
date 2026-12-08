@@ -12,12 +12,14 @@ local Config = {
 		DoubleCoins = 0,
 	},
 	CoinPackAmount = 500,
+	SkipFallbackCoins = 150, -- if a skip is bought with no checkpoint ahead
 
 	-- Course
 	StageCount = 100, -- platforms per daily tower; the last one is the summit
 	CheckpointEvery = 10,
 	StartPosition = { x = 0, y = 6, z = 0 },
 	FallDistance = 35, -- studs below your checkpoint before you are returned to it
+	MinSecondsPerCheckpoint = 6, -- anti-teleport: faster than this between checkpoints is ignored
 
 	-- Rewards
 	CoinsPerCheckpoint = 10,
@@ -429,27 +431,10 @@ local function hookCrumble(part: BasePart)
 	end)
 end
 
+-- Bounce pads are applied by the client (client/Bounce.client.luau): each player's
+-- client owns its character's physics, so a velocity set here would be overwritten.
 local function hookBounce(part: BasePart)
-	local last: { [Model]: number } = {}
-	part.Touched:Connect(function(hit)
-		local character = hit.Parent
-		if not character or not character:IsA("Model") then
-			return
-		end
-		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not root then
-			return
-		end
-		local now = os.clock()
-		if (last[character] or 0) > now - 0.5 then
-			return
-		end
-		last[character] = now
-		-- Velocity for ~BOUNCE_RISE + 3 studs: v = sqrt(2 g h)
-		local h = Course.BOUNCE_RISE + 3
-		local v = math.sqrt(2 * Workspace.Gravity * h)
-		root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, v, root.AssemblyLinearVelocity.Z)
-	end)
+	part:SetAttribute("BounceHeight", Course.BOUNCE_RISE + 3)
 end
 
 function CourseBuilder.build(platforms: { Course.Platform }, stageCount: number): Built
@@ -561,7 +546,7 @@ ReplicatedStorage:SetAttribute("Day", day)
 ReplicatedStorage:SetAttribute("StageCount", Config.StageCount)
 
 -- Per-session run state
-type Run = { checkpoint: number, startedAt: number, assisted: boolean }
+type Run = { checkpoint: number, startedAt: number, assisted: boolean, lastCheckpointAt: number }
 local runs: { [Player]: Run } = {}
 
 local function coinMultiplier(player: Player): number
@@ -658,7 +643,7 @@ local function sendToCheckpoint(player: Player)
 end
 
 local function startRun(player: Player)
-	runs[player] = { checkpoint = 0, startedAt = os.time(), assisted = false }
+	runs[player] = { checkpoint = 0, startedAt = os.time(), assisted = false, lastCheckpointAt = os.clock() }
 	sendToCheckpoint(player)
 	pushState(player)
 end
@@ -748,6 +733,12 @@ for index, part in built.parts do
 				return
 			end
 			touchDebounce[player] = now
+			-- Anti-teleport: 10 platforms can't be climbed faster than this. A skip
+			-- (which sets lastCheckpointAt) also counts as arriving at that checkpoint.
+			if now - run.lastCheckpointAt < Config.MinSecondsPerCheckpoint then
+				return
+			end
+			run.lastCheckpointAt = now
 
 			if kind == "summit" then
 				run.checkpoint = index
@@ -834,9 +825,19 @@ if Config.DevProducts.SkipCheckpoint ~= 0 then
 		end
 		local nextCp = math.min(run.checkpoint + Config.CheckpointEvery, Config.StageCount - 1)
 		nextCp = Course.checkpointFor(nextCp, Config.CheckpointEvery)
+		if nextCp <= run.checkpoint then
+			-- No checkpoint left to skip to (last section or summit). Refusing would make
+			-- Roblox retry the receipt forever, so give coins instead of nothing.
+			_profile.Coins += Config.SkipFallbackCoins
+			return function()
+				toastEvent:FireClient(player, `No checkpoint left to skip to: +{Config.SkipFallbackCoins} coins instead`)
+				pushState(player)
+			end
+		end
 		return function()
 			run.checkpoint = math.max(run.checkpoint, nextCp)
 			run.assisted = true
+			run.lastCheckpointAt = os.clock()
 			sendToCheckpoint(player)
 			pushState(player)
 		end
@@ -987,6 +988,8 @@ type Store = {
 	store: DataStore?,
 	template: { [string]: any },
 	profiles: { [Player]: { [string]: any } },
+	saving: { [Player]: boolean }, -- a save is in flight
+	releasing: { [Player]: boolean }, -- leaving: autosave must not start
 	loaded: BindableEvent,
 }
 
@@ -1041,6 +1044,8 @@ function PlayerData.new(storeName: string, template: { [string]: any })
 		store = if ok then store else nil,
 		template = template,
 		profiles = {},
+		saving = {},
+		releasing = {},
 		loaded = Instance.new("BindableEvent"),
 	}
 	return setmetatable(self, PlayerData)
@@ -1096,6 +1101,20 @@ function PlayerData.load(self: Store, player: Player): { [string]: any }?
 	end
 
 	if not player:IsDescendantOf(Players) then
+		-- Left while loading: give the lock back so their next join isn't delayed.
+		local s = self.store
+		if s and data then
+			local jobId = if RunService:IsStudio() then "studio" else game.JobId
+			pcall(function()
+				s:UpdateAsync(key(player), function(old: any)
+					if type(old) == "table" and old._lock and old._lock.job == jobId then
+						old._lock = nil
+						return old
+					end
+					return nil
+				end)
+			end)
+		end
 		return nil
 	end
 	local profile: { [string]: any } = data or {}
@@ -1117,26 +1136,40 @@ function PlayerData.save(self: Store, player: Player, release: boolean?): boolea
 	if not profile or not store then
 		return store == nil -- nothing to save in Studio-without-API counts as success
 	end
+	-- One save at a time per player, so an older snapshot can never land after a newer one.
+	local waited = 0
+	while self.saving[player] and waited < 30 do
+		task.wait(0.1)
+		waited += 0.1
+	end
+	self.saving[player] = true
 	local jobId = if RunService:IsStudio() then "studio" else game.JobId
 	local snapshot = deepCopy(profile)
 	snapshot._lock = if release then nil else { job = jobId, t = os.time() }
+	local cancelled = false
 	local ok = withRetries("save", function()
+		cancelled = false
 		store:UpdateAsync(key(player), function(old: any)
 			if type(old) == "table" and old._lock and old._lock.job ~= jobId then
 				-- Someone else took the lock (we were considered crashed). Don't clobber.
+				cancelled = true
 				return nil
 			end
 			return snapshot
 		end)
 		return true
 	end)
-	return ok
+	self.saving[player] = nil
+	-- A cancelled write did not save anything: report failure so purchases aren't granted.
+	return ok and not cancelled
 end
 
 function PlayerData.release(self: Store, player: Player)
 	if self.profiles[player] then
-		self:save(player, true)
+		self.releasing[player] = true
+		self:save(player, true) -- waits for any in-flight autosave first
 		self.profiles[player] = nil
+		self.releasing[player] = nil
 	end
 end
 
@@ -1145,7 +1178,9 @@ function PlayerData.startAutosave(self: Store, seconds: number)
 		while true do
 			task.wait(seconds)
 			for player in self.profiles do
-				task.spawn(self.save, self, player)
+				if not self.saving[player] and not self.releasing[player] then
+					task.spawn(self.save, self, player)
+				end
 			end
 		end
 	end)
@@ -1154,6 +1189,7 @@ function PlayerData.startAutosave(self: Store, seconds: number)
 		for player in self.profiles do
 			pending += 1
 			task.spawn(function()
+				self.releasing[player] = true
 				self:save(player, true)
 				pending -= 1
 			end)
@@ -1183,6 +1219,23 @@ export type Handler = (Player, { [string]: any }) -> ((() -> ()) | boolean)?
 local HISTORY_LIMIT = 100
 
 local passCache: { [Player]: { [number]: boolean } } = {}
+
+local function sameValue(a: any, b: any): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b
+	end
+	for k, v in a do
+		if not sameValue(v, b[k]) then
+			return false
+		end
+	end
+	for k in b do
+		if a[k] == nil then
+			return false
+		end
+	end
+	return true
+end
 
 function Purchases.ownsPass(player: Player, passId: number): boolean
 	if passId == 0 then
@@ -1228,6 +1281,7 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 			if not ok then
 				warn(`[Purchases] handler error: {after}`)
 			end
+			-- Nothing has yielded yet, so a full restore is safe here.
 			for k in profile do
 				profile[k] = nil
 			end
@@ -1236,6 +1290,19 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 			end
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
+		-- Record exactly what the grant changed, so a failed save can undo only that
+		-- (progress earned while the save was yielding must survive).
+		local changes: { [string]: { old: any, new: any } } = {}
+		for k, v in profile do
+			if k ~= "Purchases" and not sameValue(backup[k], v) then
+				changes[k] = { old = backup[k], new = playerData.deepCopy(v) }
+			end
+		end
+		for k, v in backup do
+			if profile[k] == nil and k ~= "Purchases" then
+				changes[k] = { old = v, new = nil }
+			end
+		end
 
 		table.insert(profile.Purchases, receipt.PurchaseId)
 		while #profile.Purchases > HISTORY_LIMIT do
@@ -1243,11 +1310,17 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 		end
 
 		if not playerData:save(player) then
-			for k in profile do
-				profile[k] = nil
+			for k, change in changes do
+				local current = profile[k]
+				if type(change.old) == "number" and type(change.new) == "number" and type(current) == "number" then
+					profile[k] = current - (change.new - change.old) -- undo the delta, keep later earnings
+				else
+					profile[k] = change.old
+				end
 			end
-			for k, v in backup do
-				profile[k] = v
+			local i = table.find(profile.Purchases, receipt.PurchaseId)
+			if i then
+				table.remove(profile.Purchases, i)
 			end
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
@@ -1274,7 +1347,52 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 end
 
 return Purchases
-]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX00000013"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000010"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX00000012"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX00000011"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX00000014"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000010"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX00000013"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX00000011"><Properties><string name="Name">Bounce</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Bounce pads. The local client owns its character's physics, so the launch has
+-- to happen here, not on the server. Pads are found by their "Kind" attribute,
+-- including ones that stream in later (StreamingEnabled).
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local lastBounce = 0
+
+local function launch(pad: BasePart)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local now = os.clock()
+	if now - lastBounce < 0.5 then
+		return
+	end
+	lastBounce = now
+	local height = (pad:GetAttribute("BounceHeight") :: number?) or 17
+	-- v = sqrt(2 g h) reaches `height` studs above the pad.
+	local v = math.sqrt(2 * Workspace.Gravity * height)
+	local current = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.new(current.X, v, current.Z)
+end
+
+local function hook(inst: Instance)
+	if inst:IsA("BasePart") and inst:GetAttribute("Kind") == "bounce" then
+		inst.Touched:Connect(function(hit)
+			local character = player.Character
+			if character and hit:IsDescendantOf(character) then
+				launch(inst)
+			end
+		end)
+	end
+end
+
+local tower = Workspace:WaitForChild("DailyTower")
+for _, d in tower:GetDescendants() do
+	hook(d)
+end
+tower.DescendantAdded:Connect(hook)
+]]></ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX00000012"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[--!strict
 -- HUD: checkpoint progress, run timer, coins, store buttons, toasts.
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -1580,7 +1698,8 @@ stateEvent.OnClientEvent:Connect(function(newState)
 	stageText.Text = `Checkpoint {newState.checkpoint} / {stageCount}`
 	TweenService:Create(fill, TweenInfo.new(0.35), { Size = UDim2.fromScale(newState.checkpoint / stageCount, 1) }):Play()
 	coinsText.Text = `● {newState.coins}`
-	skipButton.Visible = newState.products.SkipCheckpoint ~= 0
+	-- Hide the skip in the last section, where there is no checkpoint left to skip to.
+	skipButton.Visible = newState.products.SkipCheckpoint ~= 0 and newState.checkpoint < stageCount - 10
 	coinButton.Visible = newState.products.CoinPack ~= 0
 	doubleButton.Visible = newState.passes.DoubleCoins ~= 0
 	trailsButton.Visible = true

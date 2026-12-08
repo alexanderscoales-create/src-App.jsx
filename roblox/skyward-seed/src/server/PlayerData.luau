@@ -16,6 +16,8 @@ type Store = {
 	store: DataStore?,
 	template: { [string]: any },
 	profiles: { [Player]: { [string]: any } },
+	saving: { [Player]: boolean }, -- a save is in flight
+	releasing: { [Player]: boolean }, -- leaving: autosave must not start
 	loaded: BindableEvent,
 }
 
@@ -70,6 +72,8 @@ function PlayerData.new(storeName: string, template: { [string]: any })
 		store = if ok then store else nil,
 		template = template,
 		profiles = {},
+		saving = {},
+		releasing = {},
 		loaded = Instance.new("BindableEvent"),
 	}
 	return setmetatable(self, PlayerData)
@@ -125,6 +129,20 @@ function PlayerData.load(self: Store, player: Player): { [string]: any }?
 	end
 
 	if not player:IsDescendantOf(Players) then
+		-- Left while loading: give the lock back so their next join isn't delayed.
+		local s = self.store
+		if s and data then
+			local jobId = if RunService:IsStudio() then "studio" else game.JobId
+			pcall(function()
+				s:UpdateAsync(key(player), function(old: any)
+					if type(old) == "table" and old._lock and old._lock.job == jobId then
+						old._lock = nil
+						return old
+					end
+					return nil
+				end)
+			end)
+		end
 		return nil
 	end
 	local profile: { [string]: any } = data or {}
@@ -146,26 +164,40 @@ function PlayerData.save(self: Store, player: Player, release: boolean?): boolea
 	if not profile or not store then
 		return store == nil -- nothing to save in Studio-without-API counts as success
 	end
+	-- One save at a time per player, so an older snapshot can never land after a newer one.
+	local waited = 0
+	while self.saving[player] and waited < 30 do
+		task.wait(0.1)
+		waited += 0.1
+	end
+	self.saving[player] = true
 	local jobId = if RunService:IsStudio() then "studio" else game.JobId
 	local snapshot = deepCopy(profile)
 	snapshot._lock = if release then nil else { job = jobId, t = os.time() }
+	local cancelled = false
 	local ok = withRetries("save", function()
+		cancelled = false
 		store:UpdateAsync(key(player), function(old: any)
 			if type(old) == "table" and old._lock and old._lock.job ~= jobId then
 				-- Someone else took the lock (we were considered crashed). Don't clobber.
+				cancelled = true
 				return nil
 			end
 			return snapshot
 		end)
 		return true
 	end)
-	return ok
+	self.saving[player] = nil
+	-- A cancelled write did not save anything: report failure so purchases aren't granted.
+	return ok and not cancelled
 end
 
 function PlayerData.release(self: Store, player: Player)
 	if self.profiles[player] then
-		self:save(player, true)
+		self.releasing[player] = true
+		self:save(player, true) -- waits for any in-flight autosave first
 		self.profiles[player] = nil
+		self.releasing[player] = nil
 	end
 end
 
@@ -174,7 +206,9 @@ function PlayerData.startAutosave(self: Store, seconds: number)
 		while true do
 			task.wait(seconds)
 			for player in self.profiles do
-				task.spawn(self.save, self, player)
+				if not self.saving[player] and not self.releasing[player] then
+					task.spawn(self.save, self, player)
+				end
 			end
 		end
 	end)
@@ -183,6 +217,7 @@ function PlayerData.startAutosave(self: Store, seconds: number)
 		for player in self.profiles do
 			pending += 1
 			task.spawn(function()
+				self.releasing[player] = true
 				self:save(player, true)
 				pending -= 1
 			end)

@@ -16,6 +16,23 @@ local HISTORY_LIMIT = 100
 
 local passCache: { [Player]: { [number]: boolean } } = {}
 
+local function sameValue(a: any, b: any): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b
+	end
+	for k, v in a do
+		if not sameValue(v, b[k]) then
+			return false
+		end
+	end
+	for k in b do
+		if a[k] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 function Purchases.ownsPass(player: Player, passId: number): boolean
 	if passId == 0 then
 		return false
@@ -60,6 +77,7 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 			if not ok then
 				warn(`[Purchases] handler error: {after}`)
 			end
+			-- Nothing has yielded yet, so a full restore is safe here.
 			for k in profile do
 				profile[k] = nil
 			end
@@ -68,6 +86,19 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 			end
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
+		-- Record exactly what the grant changed, so a failed save can undo only that
+		-- (progress earned while the save was yielding must survive).
+		local changes: { [string]: { old: any, new: any } } = {}
+		for k, v in profile do
+			if k ~= "Purchases" and not sameValue(backup[k], v) then
+				changes[k] = { old = backup[k], new = playerData.deepCopy(v) }
+			end
+		end
+		for k, v in backup do
+			if profile[k] == nil and k ~= "Purchases" then
+				changes[k] = { old = v, new = nil }
+			end
+		end
 
 		table.insert(profile.Purchases, receipt.PurchaseId)
 		while #profile.Purchases > HISTORY_LIMIT do
@@ -75,11 +106,17 @@ function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPass
 		end
 
 		if not playerData:save(player) then
-			for k in profile do
-				profile[k] = nil
+			for k, change in changes do
+				local current = profile[k]
+				if type(change.old) == "number" and type(change.new) == "number" and type(current) == "number" then
+					profile[k] = current - (change.new - change.old) -- undo the delta, keep later earnings
+				else
+					profile[k] = change.old
+				end
 			end
-			for k, v in backup do
-				profile[k] = v
+			local i = table.find(profile.Purchases, receipt.PurchaseId)
+			if i then
+				table.remove(profile.Purchases, i)
 			end
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end

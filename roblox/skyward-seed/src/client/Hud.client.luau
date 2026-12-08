@@ -304,7 +304,8 @@ stateEvent.OnClientEvent:Connect(function(newState)
 	stageText.Text = `Checkpoint {newState.checkpoint} / {stageCount}`
 	TweenService:Create(fill, TweenInfo.new(0.35), { Size = UDim2.fromScale(newState.checkpoint / stageCount, 1) }):Play()
 	coinsText.Text = `● {newState.coins}`
-	skipButton.Visible = newState.products.SkipCheckpoint ~= 0
+	-- Hide the skip in the last section, where there is no checkpoint left to skip to.
+	skipButton.Visible = newState.products.SkipCheckpoint ~= 0 and newState.checkpoint < stageCount - 10
 	coinButton.Visible = newState.products.CoinPack ~= 0
 	doubleButton.Visible = newState.passes.DoubleCoins ~= 0
 	trailsButton.Visible = true
