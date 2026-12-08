@@ -20,6 +20,15 @@ Works on Windows and Linux with Python 3.10+ and ffmpeg.
 
 ---
 
+## Windows: the quick way (no command line)
+
+1. Install Python and ffmpeg once (PowerShell): `winget install --id Python.Python.3.12` and
+   `winget install --id Gyan.FFmpeg`, then restart the PC or reopen your windows.
+2. Double-click **`windows\setup.bat`** once.
+3. Drag a video onto **`windows\Make Clips.bat`**. Type a campaign name if you've set one up in
+   `clipper.toml` (or just press Enter). When it finishes, the output folder opens.
+4. Post each clip, and paste its link into `clips.csv` under `posted_url`.
+
 ## Windows setup
 
 Open **PowerShell** and run:
