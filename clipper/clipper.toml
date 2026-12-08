@@ -34,6 +34,7 @@ length = 0.10               # closeness to target_len
 
 [analysis]
 loudness = true             # scan audio with ffmpeg ebur128 (adds time on long videos)
+min_source_height = 720     # refuse sources smaller than this (short side); --allow-low-res overrides
 
 [llm]
 enabled = false             # same as --llm; needs ANTHROPIC_API_KEY + pip install anthropic

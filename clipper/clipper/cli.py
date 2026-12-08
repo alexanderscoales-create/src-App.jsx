@@ -60,6 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--preset", help="x264 preset, e.g. veryfast, medium, slow")
     p.add_argument("--no-loudness", action="store_true",
                    help="skip the audio loudness scan (faster, slightly worse ranking)")
+    p.add_argument("--allow-low-res", action="store_true",
+                   help="render even if the source is below analysis.min_source_height (default 720p)")
     p.add_argument("--dry-run", action="store_true",
                    help="find and score clips and write the log, but do not render")
     p.add_argument("-q", "--quiet", action="store_true", help="less output")
@@ -148,6 +150,17 @@ def run(args: argparse.Namespace) -> int:
         raise FFmpegError(f"{media} has no video stream")
     log(f"Video: {info.width}x{info.height}, {info.duration:.0f}s, "
         f"{'with' if info.has_audio else 'NO'} audio")
+    # Low-resolution sources make blurry, rejected clips (sharpness/face checks, reviewers).
+    min_h = int(cfg["analysis"].get("min_source_height", 720))
+    short_side = min(info.width or 0, info.height or 0)
+    if short_side and short_side < min_h:
+        msg = (f"Source is only {info.width}x{info.height}. Clips from anything under {min_h}p look "
+               "blurry when blown up to 1080x1920 and tend to get rejected. Download the 1080p version "
+               "of the source (or pass --allow-low-res to continue anyway).")
+        if not args.allow_low_res:
+            warn("STOPPED: " + msg)
+            return 2
+        warn("WARNING: " + msg)
 
     # 1. Transcript ---------------------------------------------------------
     t0 = time.time()

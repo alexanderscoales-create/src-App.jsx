@@ -28,7 +28,7 @@ DEFAULTS: dict = {
             "clean_start": 0.10, "clean_end": 0.05, "length": 0.10,
         }
     },
-    "analysis": {"loudness": True},
+    "analysis": {"loudness": True, "min_source_height": 720},
     "llm": {"enabled": False, "model": "claude-sonnet-5-5", "weight": 0.6, "candidates": 12},
     "render": {
         "layout": "blur", "width": 1080, "height": 1920, "fps": 30, "crf": 20,

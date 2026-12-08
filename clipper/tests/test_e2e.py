@@ -104,13 +104,13 @@ def test_video_without_audio_and_dry_run(tmp_path):
     write_words_json(make_words(SENTENCES[:8], start=0.5), transcript)
 
     dry = tmp_path / "dry"
-    assert main([str(video), "-t", str(transcript), "-o", str(dry), "-n", "1",
+    assert main([str(video), "--allow-low-res", "-t", str(transcript), "-o", str(dry), "-n", "1",
                  "--min-len", "8", "--max-len", "15", "--dry-run", "-q"]) == 0
     run = next(dry.iterdir())
     assert not list(run.glob("*.mp4")) and (run / "clips.csv").exists()
 
     out = tmp_path / "real"
-    assert main([str(video), "-t", str(transcript), "-o", str(out), "-n", "1",
+    assert main([str(video), "--allow-low-res", "-t", str(transcript), "-o", str(out), "-n", "1",
                  "--min-len", "8", "--max-len", "15", "--preset", "ultrafast", "-q"]) == 0
     mp4 = next(out.glob("*/*.mp4"))
     info = ffprobe_json(mp4)
@@ -138,9 +138,20 @@ def test_leading_silence_is_trimmed(tmp_path):
     write_words_json(make_words(SENTENCES[:4], start=0.3), transcript)  # spans ~0.3-13.4s
     out = tmp_path / "out"
     # min-len 12 leaves only one candidate: the whole opening, starting at ~0.15s.
-    assert main([str(video), "-t", str(transcript), "-o", str(out), "-n", "1",
+    assert main([str(video), "--allow-low-res", "-t", str(transcript), "-o", str(out), "-n", "1",
                  "--min-len", "12", "--max-len", "20", "--dry-run", "-q"]) == 0
     with open(next(out.glob("*/clips.csv")), newline="", encoding="utf-8-sig") as fh:
         row = next(csv.DictReader(fh))
     start = float(row["start"].split(":")[-1])
     assert 1.8 <= start <= 2.0, row["start"]
+
+
+def test_low_res_source_is_refused_unless_allowed(tmp_path):
+    video = make_test_video(tmp_path / "tiny.mp4", duration=40.0, size="284x160")
+    transcript = tmp_path / "w.json"
+    write_words_json(make_words(SENTENCES, start=0.6), transcript)
+    base = [str(video), "--transcript", str(transcript), "-o", str(tmp_path / "out"),
+            "--top", "1", "--min-len", "10", "--max-len", "20", "--dry-run", "-q",
+            "--no-loudness", "--config", str(_write_cfg(tmp_path))]
+    assert main(base) == 2  # refused: the source is far below 720p
+    assert main(base + ["--allow-low-res"]) == 0
