@@ -26,7 +26,9 @@ plants that fill your lantern with **glow**. Spend glow on upgrades, then **Bloo
 ### Published odds (Charm Cart, per restock; from 200k simulated restocks)
 Contains at least one Epic: **42%**. Contains a Legendary: **12% (about 1 in 8)**. Per slot,
 the rarity weights are Common 60, Rare 28, Epic 10 and Legendary 2.5. Each rarity's weight is
-shared between that rarity's charms, and the 4 slots never repeat a charm.
+shared between that rarity's charms, and the 4 slots never repeat a charm. In December, three
+**winter charms** (Frost Lantern, Snowglobe Garden, Winter Star) join the pool and share their
+rarity's weight, so the rarity odds above don't change. They never stock in any other month.
 
 ## Balance
 `../tools/simulate_economy.py` gives the minutes of active play a greedy player needs per Bloom:
@@ -37,7 +39,7 @@ of the script together.
 | File | What it does |
 | --- | --- |
 | `src/shared/Economy.luau` | Costs, rates, bloom and mutation maths, number formatting (pure) |
-| `src/shared/Charms.luau` | Charm list, cart stock rolling, prices and bonuses (pure) |
+| `src/shared/Charms.luau` | Charm list (including winter charms), cart stock rolling, prices and bonuses (pure) |
 | `src/shared/Config.luau` | Product IDs, plot count, save keys |
 | `src/server/Main.server.luau` | Plots, pods, lantern, Bloom, production tick, offline earnings, purchases |
 | `src/server/PlayerData.luau` / `Purchases.luau` | Saving and receipts (see the top-level README) |
@@ -50,6 +52,8 @@ of the script together.
   - *Summon Starfall* (suggested 49–99 R$). Starts or extends a Starfall for **the whole server**
     and announces who bought it. One purchase helps everyone, so buying gets public credit (why
     people pay), and buyers get extra rolls at rare mutations (what they get).
+  - *Starter Pack* (suggested 49 R$, shown until bought). Fixed contents: 30 minutes of production
+    (at least 2,000 glow) plus the Rare **Moon Moth** charm. Nothing in it is random.
   - *Restock cart* (suggested 25–49 R$). Restocks the Charm Cart for the whole server right now.
 
 **Paid random items (UK).** *Summon Starfall* (random mutation rolls) and *Restock cart* (random
@@ -75,8 +79,8 @@ Ranked by the research: Roblox discovery now rewards **28-day retention**, and t
 on scarcity, shared server events and visible collections.
 
 1. ~~Server-wide events~~ (Starfall), ~~timed restock shop~~ (Charm Cart) and ~~visible collection on signs~~: done.
-2. **Limited winter charms** that only stock in December and never return (seasonal FOMO).
-3. **Starter pack** developer product (suggested 49 R$): glow plus one guaranteed Rare charm, offered once.
+2. ~~Winter charms~~ (December only) and ~~Starter Pack~~: done.
+3. **Gifting**: buy a Glow pack for another player in the server. Social, and good for buyers' standing.
 4. **Mutation and charm trading** between players. Plan moderation before shipping it.
 5. **Pod skins and garden decorations** bought with glow. The cosmetic sink keeps players around after Bloom 3.
 6. **Daily login gift** at the Bloom Tree.

@@ -120,6 +120,13 @@ local summonButton = storeButton("Summon Starfall", Color3.fromRGB(120, 80, 220)
 end)
 summonButton.LayoutOrder = -1
 
+local starterButton = storeButton("Starter Pack", Color3.fromRGB(230, 90, 90), function()
+	if state and state.products.StarterPack ~= 0 and not state.starterPackBought then
+		MarketplaceService:PromptProductPurchase(player, state.products.StarterPack)
+	end
+end)
+starterButton.LayoutOrder = -3
+
 local restockButton = storeButton("Restock cart", Color3.fromRGB(200, 120, 60), function()
 	if state and state.products.RestockCart ~= 0 then
 		MarketplaceService:PromptProductPurchase(player, state.products.RestockCart)
@@ -286,6 +293,7 @@ stateEvent.OnClientEvent:Connect(function(s)
 	doubleButton.Visible = s.passes.DoubleGlow ~= 0
 	summonButton.Visible = s.products.SummonStarfall ~= 0 and s.canBuyRandom
 	restockButton.Visible = s.products.RestockCart ~= 0 and s.canBuyRandom
+	starterButton.Visible = s.products.StarterPack ~= 0 and not s.starterPackBought
 	local left = math.floor(s.cart.restockIn)
 	cartButton.Text = string.format("Charm Cart %d:%02d", left // 60, left % 60)
 	renderCart()

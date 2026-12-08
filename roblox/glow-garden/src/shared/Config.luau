@@ -6,6 +6,7 @@ local Config = {
 		GlowPack = 0, -- grants GlowPackMinutes of current production (at least GlowPackMinimum)
 		SummonStarfall = 0, -- starts (or extends) a server-wide Starfall for everyone
 		RestockCart = 0, -- instantly restocks the Charm Cart for the whole server
+		StarterPack = 0, -- one per player: StarterGlowMinutes of production (min StarterGlowMinimum) + a Rare charm
 	},
 	GamePasses = {
 		AutoCollect = 0, -- lantern empties into your wallet automatically
@@ -13,6 +14,8 @@ local Config = {
 	},
 	GlowPackMinutes = 15,
 	GlowPackMinimum = 500,
+	StarterGlowMinutes = 30,
+	StarterGlowMinimum = 2000,
 
 	StarfallEverySeconds = 12 * 60, -- natural event cadence
 	StarfallDurationSeconds = 120,

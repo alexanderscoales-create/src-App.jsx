@@ -16,6 +16,7 @@ export type Charm = {
 	name: string,
 	rarity: Rarity,
 	bonus: number, -- +bonus to production multiplier (0.05 = +5%)
+	month: number?, -- seasonal: only stocks in this month (1-12), then never until next year
 }
 
 local Charms = {}
@@ -35,7 +36,13 @@ Charms.List = {
 	{ id = "koi", name = "Star Koi", rarity = "Epic", bonus = 0.15 },
 	{ id = "crown", name = "Aurora Crown", rarity = "Legendary", bonus = 0.35 },
 	{ id = "phoenix", name = "Ember Phoenix", rarity = "Legendary", bonus = 0.35 },
+	-- Winter (December only)
+	{ id = "frostlantern", name = "Frost Lantern", rarity = "Rare", bonus = 0.07, month = 12 },
+	{ id = "snowglobe", name = "Snowglobe Garden", rarity = "Epic", bonus = 0.15, month = 12 },
+	{ id = "winterstar", name = "Winter Star", rarity = "Legendary", bonus = 0.35, month = 12 },
 } :: { Charm }
+
+Charms.STARTER_CHARM = "moth" -- the guaranteed Rare in the Starter Pack (fallback: "dew")
 
 -- Chance weights per slot roll.
 Charms.WEIGHTS = { Common = 60, Rare = 28, Epic = 10, Legendary = 2.5 } :: { [string]: number }
@@ -79,18 +86,29 @@ function Charms.ownedCount(owned: { [string]: boolean }): number
 	return n
 end
 
+-- Charms that can stock this month (non-seasonal + this month's seasonal ones).
+function Charms.available(month: number): { Charm }
+	local pool: { Charm } = {}
+	for _, c in Charms.List do
+		if c.month == nil or c.month == month then
+			table.insert(pool, c)
+		end
+	end
+	return pool
+end
+
 -- Roll a new stock: `slots` distinct charms by rarity weight. `random` returns [0,1).
-function Charms.rollStock(random: () -> number, slots: number?): { string }
-	local pool = table.clone(Charms.List)
+function Charms.rollStock(random: () -> number, month: number, slots: number?): { string }
+	local pool = Charms.available(month)
 	local picks: { string } = {}
 	for _ = 1, math.min(slots or Charms.SLOTS, #pool) do
 		local total = 0
 		for _, c in pool do
-			total += Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity)
+			total += Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity, month)
 		end
 		local r = random() * total
 		for i, c in pool do
-			r -= Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity)
+			r -= Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity, month)
 			if r <= 0 or i == #pool then
 				table.insert(picks, c.id)
 				table.remove(pool, i)
@@ -102,9 +120,9 @@ function Charms.rollStock(random: () -> number, slots: number?): { string }
 end
 
 -- Weights are per rarity, shared between that rarity's charms.
-function Charms.countOfRarity(rarity: string): number
+function Charms.countOfRarity(rarity: string, month: number): number
 	local n = 0
-	for _, c in Charms.List do
+	for _, c in Charms.available(month) do
 		if c.rarity == rarity then
 			n += 1
 		end
@@ -121,6 +139,7 @@ local Config = {
 		GlowPack = 0, -- grants GlowPackMinutes of current production (at least GlowPackMinimum)
 		SummonStarfall = 0, -- starts (or extends) a server-wide Starfall for everyone
 		RestockCart = 0, -- instantly restocks the Charm Cart for the whole server
+		StarterPack = 0, -- one per player: StarterGlowMinutes of production (min StarterGlowMinimum) + a Rare charm
 	},
 	GamePasses = {
 		AutoCollect = 0, -- lantern empties into your wallet automatically
@@ -128,6 +147,8 @@ local Config = {
 	},
 	GlowPackMinutes = 15,
 	GlowPackMinimum = 500,
+	StarterGlowMinutes = 30,
+	StarterGlowMinimum = 2000,
 
 	StarfallEverySeconds = 12 * 60, -- natural event cadence
 	StarfallDurationSeconds = 120,
@@ -272,6 +293,7 @@ local TEMPLATE = {
 	Stored = 0, -- in the lantern, not yet collected
 	Pods = { 0, 0, 0, 0, 0, 0 },
 	Charms = {}, -- [charmId] = true; survives Bloom
+	StarterPackBought = false,
 	Mutations = {}, -- [tostring(podIndex)] = "Starlit" | "Radiant" | "Celestial"; survives Bloom
 	Blooms = 0,
 	EarnedThisBloom = 0,
@@ -618,6 +640,7 @@ local function pushState(player: Player)
 		charmCount = Charms.ownedCount(profile.Charms),
 		charmMultiplier = Charms.multiplier(profile.Charms),
 		cart = cartStateFor(player, profile),
+		starterPackBought = profile.StarterPackBought,
 		hasPlot = plotOf[player] ~= nil,
 		products = Config.DevProducts,
 		passes = Config.GamePasses,
@@ -779,9 +802,10 @@ local cartPart = part({
 local cartLabel = billboard(cartPart, 6, 70)
 
 local function restockCart(byName: string?)
+	local month = (os.date("!*t") :: any).month
 	cartStock = Charms.rollStock(function()
 		return rng:NextNumber()
-	end)
+	end, month)
 	cartRestockAt = os.clock() + Charms.RESTOCK_SECONDS
 	local best = "Common"
 	local order = { Common = 1, Rare = 2, Epic = 3, Legendary = 4 }
@@ -910,6 +934,26 @@ if Config.DevProducts.GlowPack ~= 0 then
 		addGlow(profile, amount)
 		return function()
 			toastEvent:FireClient(player, `+{Economy.format(amount)} glow. Thank you!`)
+			pushState(player)
+		end
+	end
+end
+if Config.DevProducts.StarterPack ~= 0 then
+	handlers[Config.DevProducts.StarterPack] = function(player, profile)
+		-- Fixed, known contents (not a paid random item). If someone somehow buys it
+		-- twice (e.g. two prompts), the second still grants the glow part.
+		local amount = math.max(Config.StarterGlowMinimum, math.floor(rateOf(player, profile) * Config.StarterGlowMinutes * 60))
+		addGlow(profile, amount)
+		local charmId = if profile.Charms[Charms.STARTER_CHARM] then "dew" else Charms.STARTER_CHARM
+		profile.Charms[charmId] = true
+		profile.StarterPackBought = true
+		return function()
+			local charm = Charms.get(charmId)
+			toastEvent:FireClient(player, `Starter Pack: +{Economy.format(amount)} glow and the {if charm then charm.name else "Rare"} charm!`)
+			local plot = plotOf[player]
+			if plot then
+				updateSign(plot)
+			end
 			pushState(player)
 		end
 	end
@@ -1442,6 +1486,13 @@ local summonButton = storeButton("Summon Starfall", Color3.fromRGB(120, 80, 220)
 end)
 summonButton.LayoutOrder = -1
 
+local starterButton = storeButton("Starter Pack", Color3.fromRGB(230, 90, 90), function()
+	if state and state.products.StarterPack ~= 0 and not state.starterPackBought then
+		MarketplaceService:PromptProductPurchase(player, state.products.StarterPack)
+	end
+end)
+starterButton.LayoutOrder = -3
+
 local restockButton = storeButton("Restock cart", Color3.fromRGB(200, 120, 60), function()
 	if state and state.products.RestockCart ~= 0 then
 		MarketplaceService:PromptProductPurchase(player, state.products.RestockCart)
@@ -1608,6 +1659,7 @@ stateEvent.OnClientEvent:Connect(function(s)
 	doubleButton.Visible = s.passes.DoubleGlow ~= 0
 	summonButton.Visible = s.products.SummonStarfall ~= 0 and s.canBuyRandom
 	restockButton.Visible = s.products.RestockCart ~= 0 and s.canBuyRandom
+	starterButton.Visible = s.products.StarterPack ~= 0 and not s.starterPackBought
 	local left = math.floor(s.cart.restockIn)
 	cartButton.Text = string.format("Charm Cart %d:%02d", left // 60, left % 60)
 	renderCart()

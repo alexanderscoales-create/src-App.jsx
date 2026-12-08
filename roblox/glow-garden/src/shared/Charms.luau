@@ -16,6 +16,7 @@ export type Charm = {
 	name: string,
 	rarity: Rarity,
 	bonus: number, -- +bonus to production multiplier (0.05 = +5%)
+	month: number?, -- seasonal: only stocks in this month (1-12), then never until next year
 }
 
 local Charms = {}
@@ -35,7 +36,13 @@ Charms.List = {
 	{ id = "koi", name = "Star Koi", rarity = "Epic", bonus = 0.15 },
 	{ id = "crown", name = "Aurora Crown", rarity = "Legendary", bonus = 0.35 },
 	{ id = "phoenix", name = "Ember Phoenix", rarity = "Legendary", bonus = 0.35 },
+	-- Winter (December only)
+	{ id = "frostlantern", name = "Frost Lantern", rarity = "Rare", bonus = 0.07, month = 12 },
+	{ id = "snowglobe", name = "Snowglobe Garden", rarity = "Epic", bonus = 0.15, month = 12 },
+	{ id = "winterstar", name = "Winter Star", rarity = "Legendary", bonus = 0.35, month = 12 },
 } :: { Charm }
+
+Charms.STARTER_CHARM = "moth" -- the guaranteed Rare in the Starter Pack (fallback: "dew")
 
 -- Chance weights per slot roll.
 Charms.WEIGHTS = { Common = 60, Rare = 28, Epic = 10, Legendary = 2.5 } :: { [string]: number }
@@ -79,18 +86,29 @@ function Charms.ownedCount(owned: { [string]: boolean }): number
 	return n
 end
 
+-- Charms that can stock this month (non-seasonal + this month's seasonal ones).
+function Charms.available(month: number): { Charm }
+	local pool: { Charm } = {}
+	for _, c in Charms.List do
+		if c.month == nil or c.month == month then
+			table.insert(pool, c)
+		end
+	end
+	return pool
+end
+
 -- Roll a new stock: `slots` distinct charms by rarity weight. `random` returns [0,1).
-function Charms.rollStock(random: () -> number, slots: number?): { string }
-	local pool = table.clone(Charms.List)
+function Charms.rollStock(random: () -> number, month: number, slots: number?): { string }
+	local pool = Charms.available(month)
 	local picks: { string } = {}
 	for _ = 1, math.min(slots or Charms.SLOTS, #pool) do
 		local total = 0
 		for _, c in pool do
-			total += Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity)
+			total += Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity, month)
 		end
 		local r = random() * total
 		for i, c in pool do
-			r -= Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity)
+			r -= Charms.WEIGHTS[c.rarity] / Charms.countOfRarity(c.rarity, month)
 			if r <= 0 or i == #pool then
 				table.insert(picks, c.id)
 				table.remove(pool, i)
@@ -102,9 +120,9 @@ function Charms.rollStock(random: () -> number, slots: number?): { string }
 end
 
 -- Weights are per rarity, shared between that rarity's charms.
-function Charms.countOfRarity(rarity: string): number
+function Charms.countOfRarity(rarity: string, month: number): number
 	local n = 0
-	for _, c in Charms.List do
+	for _, c in Charms.available(month) do
 		if c.rarity == rarity then
 			n += 1
 		end

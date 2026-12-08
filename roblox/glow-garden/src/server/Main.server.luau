@@ -24,6 +24,7 @@ local TEMPLATE = {
 	Stored = 0, -- in the lantern, not yet collected
 	Pods = { 0, 0, 0, 0, 0, 0 },
 	Charms = {}, -- [charmId] = true; survives Bloom
+	StarterPackBought = false,
 	Mutations = {}, -- [tostring(podIndex)] = "Starlit" | "Radiant" | "Celestial"; survives Bloom
 	Blooms = 0,
 	EarnedThisBloom = 0,
@@ -370,6 +371,7 @@ local function pushState(player: Player)
 		charmCount = Charms.ownedCount(profile.Charms),
 		charmMultiplier = Charms.multiplier(profile.Charms),
 		cart = cartStateFor(player, profile),
+		starterPackBought = profile.StarterPackBought,
 		hasPlot = plotOf[player] ~= nil,
 		products = Config.DevProducts,
 		passes = Config.GamePasses,
@@ -531,9 +533,10 @@ local cartPart = part({
 local cartLabel = billboard(cartPart, 6, 70)
 
 local function restockCart(byName: string?)
+	local month = (os.date("!*t") :: any).month
 	cartStock = Charms.rollStock(function()
 		return rng:NextNumber()
-	end)
+	end, month)
 	cartRestockAt = os.clock() + Charms.RESTOCK_SECONDS
 	local best = "Common"
 	local order = { Common = 1, Rare = 2, Epic = 3, Legendary = 4 }
@@ -662,6 +665,26 @@ if Config.DevProducts.GlowPack ~= 0 then
 		addGlow(profile, amount)
 		return function()
 			toastEvent:FireClient(player, `+{Economy.format(amount)} glow. Thank you!`)
+			pushState(player)
+		end
+	end
+end
+if Config.DevProducts.StarterPack ~= 0 then
+	handlers[Config.DevProducts.StarterPack] = function(player, profile)
+		-- Fixed, known contents (not a paid random item). If someone somehow buys it
+		-- twice (e.g. two prompts), the second still grants the glow part.
+		local amount = math.max(Config.StarterGlowMinimum, math.floor(rateOf(player, profile) * Config.StarterGlowMinutes * 60))
+		addGlow(profile, amount)
+		local charmId = if profile.Charms[Charms.STARTER_CHARM] then "dew" else Charms.STARTER_CHARM
+		profile.Charms[charmId] = true
+		profile.StarterPackBought = true
+		return function()
+			local charm = Charms.get(charmId)
+			toastEvent:FireClient(player, `Starter Pack: +{Economy.format(amount)} glow and the {if charm then charm.name else "Rare"} charm!`)
+			local plot = plotOf[player]
+			if plot then
+				updateSign(plot)
+			end
 			pushState(player)
 		end
 	end
