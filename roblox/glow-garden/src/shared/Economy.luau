@@ -35,6 +35,26 @@ function Economy.podRate(i: number, level: number): number
 	return Economy.baseRate(i) * level * 2 ^ milestones
 end
 
+-- Mutations: rare permanent upgrades a pod can roll during a Starfall event.
+-- They survive Bloom, so they're a collection that keeps its value.
+Economy.MUTATIONS = { "Starlit", "Radiant", "Celestial" }
+Economy.MUTATION_MULT = { Starlit = 1.5, Radiant = 2, Celestial = 3 } :: { [string]: number }
+Economy.MUTATION_CHANCE_PER_SECOND = 0.002 -- per unlocked pod while a Starfall is active (~21% per pod per 2-min event)
+Economy.STARFALL_BOOST = 2
+
+function Economy.mutationMultiplier(name: string?): number
+	return if name then Economy.MUTATION_MULT[name] or 1 else 1
+end
+
+-- The next tier after `name` (nil -> Starlit -> Radiant -> Celestial -> Celestial).
+function Economy.nextMutation(name: string?): string
+	if not name then
+		return Economy.MUTATIONS[1]
+	end
+	local i = table.find(Economy.MUTATIONS, name) or 0
+	return Economy.MUTATIONS[math.min(i + 1, #Economy.MUTATIONS)]
+end
+
 function Economy.bloomMultiplier(blooms: number): number
 	return 1 + 0.5 * blooms
 end
@@ -44,10 +64,11 @@ function Economy.bloomThreshold(blooms: number): number
 	return 1000000 * 8 ^ blooms
 end
 
-function Economy.totalRate(levels: { number }, blooms: number, boost: number): number
+function Economy.totalRate(levels: { number }, blooms: number, boost: number, mutations: { [string]: string }?): number
 	local sum = 0
 	for i, level in levels do
-		sum += Economy.podRate(i, level)
+		local m = if mutations then mutations[tostring(i)] else nil
+		sum += Economy.podRate(i, level) * Economy.mutationMultiplier(m)
 	end
 	return sum * Economy.bloomMultiplier(blooms) * boost
 end

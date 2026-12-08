@@ -13,6 +13,20 @@ plants that fill your lantern with **glow**. Spend glow on upgrades, then **Bloo
 4. When this Bloom's earnings reach the threshold, press E on the **Bloom Tree**. Your pods
    reset, and you gain a permanent +0.5× multiplier.
 5. While you're away, the garden grows at 50% speed, for up to 2 hours.
+6. Every 12 minutes a **Starfall** hits the whole server for 2 minutes. During it, all glow is
+   doubled and every unlocked pod has a ~21% chance to **mutate**: Starlit (1.5×), then Radiant
+   (2×), then Celestial (3×). Mutations are permanent and survive Bloom, so they're a collection.
+   The server announces each mutation, so other players see it.
+7. The **Charm Cart** in the middle of the map restocks every 5 minutes with 4 random charms. The
+   stock is the same for everyone in the server. Charms are bought with glow, never with Robux.
+   Each one is a permanent production bonus that survives Bloom: Common +3%, Rare +7%, Epic +15%,
+   Legendary +35%. Prices scale with your production, so the cart stays relevant all game. Your
+   charm and mutation count is shown on your garden's sign for everyone to see.
+
+### Published odds (Charm Cart, per restock; from 200k simulated restocks)
+Contains at least one Epic: **42%**. Contains a Legendary: **12% (about 1 in 8)**. Per slot,
+the rarity weights are Common 60, Rare 28, Epic 10 and Legendary 2.5. Each rarity's weight is
+shared between that rarity's charms, and the 4 slots never repeat a charm.
 
 ## Balance
 `../tools/simulate_economy.py` gives the minutes of active play a greedy player needs per Bloom:
@@ -22,15 +36,29 @@ of the script together.
 ## Files
 | File | What it does |
 | --- | --- |
-| `src/shared/Economy.luau` | Costs, rates, bloom maths and number formatting (pure) |
+| `src/shared/Economy.luau` | Costs, rates, bloom and mutation maths, number formatting (pure) |
+| `src/shared/Charms.luau` | Charm list, cart stock rolling, prices and bonuses (pure) |
 | `src/shared/Config.luau` | Product IDs, plot count, save keys |
 | `src/server/Main.server.luau` | Plots, pods, lantern, Bloom, production tick, offline earnings, purchases |
 | `src/server/PlayerData.luau` / `Purchases.luau` | Saving and receipts (see the top-level README) |
 | `src/client/Hud.client.luau` | Wallet, rate, lantern and bloom meters, shop buttons, toasts |
 
 ## Setting up monetisation
-- **Developer product:** *Glow pack* (suggested 25–49 R$). It grants 15 minutes of your current
-  production, so it stays useful at every stage of the game.
+- **Developer products:**
+  - *Glow pack* (suggested 25–49 R$). It grants 15 minutes of your current production, so it
+    stays useful at every stage of the game.
+  - *Summon Starfall* (suggested 49–99 R$). Starts or extends a Starfall for **the whole server**
+    and announces who bought it. One purchase helps everyone, so buying gets public credit (why
+    people pay), and buyers get extra rolls at rare mutations (what they get).
+  - *Restock cart* (suggested 25–49 R$). Restocks the Charm Cart for the whole server right now.
+
+**Paid random items (UK).** *Summon Starfall* (random mutation rolls) and *Restock cart* (random
+stock) can count as paid random items under Roblox policy. The game asks `PolicyService` for each
+player and **only shows these two buttons when `ArePaidRandomItemsRestricted` is false**. It fails
+closed: if the check errors, the buttons stay hidden. In the Experience Questionnaire, declare
+paid random items and paste the odds above into the description. Everything random can also be
+earned for free (natural Starfalls every 12 minutes, timed restocks).
+
 - **Passes:** *Auto-collect* (suggested 149 R$) and *2x Glow* (suggested 199 R$).
 
 Paste the IDs into `src/shared/Config.luau`.
@@ -43,8 +71,15 @@ Paste the IDs into `src/shared/Config.luau`.
 - [ ] Create the products and paste the IDs
 
 ## Next updates, ranked
-1. **Pod skins and garden decorations** bought with glow. The cosmetic sink keeps players around after Bloom 3.
-2. **Daily login gift** at the Bloom Tree.
-3. **Visiting**: walk into other gardens and "water" them, which gives both players a 5% boost for 5 minutes.
-4. **Seventh pod tier** unlocked at Bloom 3.
-5. **Leaderboard** of lifetime glow.
+Ranked by the research: Roblox discovery now rewards **28-day retention**, and the top earners run
+on scarcity, shared server events and visible collections.
+
+1. ~~Server-wide events~~ (Starfall), ~~timed restock shop~~ (Charm Cart) and ~~visible collection on signs~~: done.
+2. **Limited winter charms** that only stock in December and never return (seasonal FOMO).
+3. **Starter pack** developer product (suggested 49 R$): glow plus one guaranteed Rare charm, offered once.
+4. **Mutation and charm trading** between players. Plan moderation before shipping it.
+5. **Pod skins and garden decorations** bought with glow. The cosmetic sink keeps players around after Bloom 3.
+6. **Daily login gift** at the Bloom Tree.
+7. **Visiting**: walk into other gardens and "water" them, which gives both players a 5% boost for 5 minutes.
+8. **Seventh pod tier** unlocked at Bloom 3.
+9. **Skyward Seed tower as a mini-game** that pays out glow, so one live game carries both.

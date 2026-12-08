@@ -15,6 +15,11 @@ into the sky. The tower is identical on every server, so the **daily speed leade
 4. Reach the gold **summit** to earn coins and get your time posted. The first summit of the day
    pays a bonus. Then start again.
 
+Coins buy **trails** (Shop button). Common and rare trails are always on sale. Two **limited**
+trails from a pool of six rotate every UTC day, the same on every server, so players check in daily.
+Summiting on consecutive days builds a **streak** that unlocks trails which can't be bought
+(3, 7 and 30 days). These are pure status items.
+
 Every jump is checked by `../tools/check_course.py` against default character physics: 400 days,
 0 impossible jumps.
 
@@ -24,6 +29,7 @@ Every jump is checked by `../tools/check_course.py` against default character ph
 | `src/shared/Rng.luau` | Deterministic xorshift RNG, the same on every server |
 | `src/shared/Course.luau` | Seed → platform list (pure, testable) |
 | `src/shared/Config.luau` | All tunables and product IDs |
+| `src/shared/Cosmetics.luau` | Trails, daily limited rotation, streak rules |
 | `src/server/CourseBuilder.luau` | Builds parts and runs the phase, crumble and bounce behaviours |
 | `src/server/Main.server.luau` | Runs, checkpoints, rewards, leaderboard, purchases |
 | `src/server/PlayerData.luau` / `Purchases.luau` | Saving and receipts (see the top-level README) |
@@ -47,8 +53,8 @@ Paste the IDs into `src/shared/Config.luau`. A run that uses a skip still pays c
 - [ ] Post a 15s clip of a summit run on TikTok and Shorts (use the clipper)
 
 ## Next updates, ranked
-1. **Coin shop for trails and colours** (cosmetic only). Gives coins a use, and is the main retention hook.
-2. **Daily streak**: bonus coins for summiting several days in a row.
+1. ~~Coin shop for trails~~ and ~~daily streak~~: done.
+2. **Limited trail countdown** on a billboard at spawn ("Prism returns in 3 days?"), to build FOMO.
 3. **Hard mode**: tower 2 from the same seed with faster phases and smaller platforms.
 4. **All-time leaderboard** of total summits.
 5. **Spectate the leader** button.

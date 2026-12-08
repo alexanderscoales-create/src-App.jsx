@@ -4,13 +4,17 @@
 -- Every action goes through server-side ProximityPrompts, so there are no
 -- client->server remotes to exploit.
 
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Economy = require(Shared.Economy)
+local Charms = require(Shared.Charms)
 
 local PlayerData = require(script.Parent.PlayerData)
 local Purchases = require(script.Parent.Purchases)
@@ -19,6 +23,8 @@ local TEMPLATE = {
 	Glow = 0,
 	Stored = 0, -- in the lantern, not yet collected
 	Pods = { 0, 0, 0, 0, 0, 0 },
+	Charms = {}, -- [charmId] = true; survives Bloom
+	Mutations = {}, -- [tostring(podIndex)] = "Starlit" | "Radiant" | "Celestial"; survives Bloom
 	Blooms = 0,
 	EarnedThisBloom = 0,
 	LifetimeGlow = 0,
@@ -36,6 +42,9 @@ stateEvent.Parent = remotes
 local toastEvent = Instance.new("RemoteEvent")
 toastEvent.Name = "Toast"
 toastEvent.Parent = remotes
+local buyCharmFunction = Instance.new("RemoteFunction")
+buyCharmFunction.Name = "BuyCharm"
+buyCharmFunction.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
 local POD_COLORS = {
@@ -226,8 +235,33 @@ local function boost(player: Player): number
 	return if Purchases.ownsPass(player, Config.GamePasses.DoubleGlow) then 2 else 1
 end
 
+-- Starfall: server-wide event. Natural every few minutes, or summoned by a purchase.
+local starfallEndsAt = 0
+local lastStarfallEnded = os.clock()
+
+local function starfallActive(): boolean
+	return os.clock() < starfallEndsAt
+end
+
 local function rateOf(player: Player, profile: { [string]: any }): number
-	return Economy.totalRate(profile.Pods, profile.Blooms, boost(player))
+	local event = if starfallActive() then Economy.STARFALL_BOOST else 1
+	return Economy.totalRate(profile.Pods, profile.Blooms, boost(player), profile.Mutations) * event * Charms.multiplier(profile.Charms)
+end
+
+-- UK (and other) rules: paid items with random outcomes are restricted for some
+-- players. Summon Starfall (random mutation rolls) and Restock (random stock) are
+-- only offered to players whose policy allows it.
+local randomAllowed: { [Player]: boolean } = {}
+local function canBuyRandom(player: Player): boolean
+	local cached = randomAllowed[player]
+	if cached ~= nil then
+		return cached
+	end
+	local ok, info = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
+	-- Fail closed: if we can't tell, don't offer it.
+	local allowed = ok and type(info) == "table" and info.ArePaidRandomItemsRestricted == false
+	randomAllowed[player] = allowed
+	return allowed
 end
 
 local function capacity(player: Player, profile: { [string]: any }): number
@@ -241,6 +275,24 @@ local function refreshPlot(plot: Plot)
 		local level = if profile then profile.Pods[podIndex] else 0
 		local light = pod:FindFirstChildOfClass("PointLight") :: PointLight
 		local p = plot.podPrompts[podIndex]
+		local mutation = if profile then profile.Mutations[tostring(podIndex)] else nil
+		local sparkle = pod:FindFirstChild("MutationSparkle") :: ParticleEmitter?
+		if mutation and level > 0 then
+			if not sparkle then
+				local e = Instance.new("ParticleEmitter")
+				e.Name = "MutationSparkle"
+				e.Rate = 8
+				e.Lifetime = NumberRange.new(0.8, 1.4)
+				e.Speed = NumberRange.new(1, 3)
+				e.LightEmission = 1
+				e.Parent = pod
+				sparkle = e
+			end
+			local tint = if mutation == "Celestial" then Color3.fromRGB(255, 240, 150) elseif mutation == "Radiant" then Color3.fromRGB(255, 150, 240) else Color3.fromRGB(170, 220, 255)
+			;(sparkle :: ParticleEmitter).Color = ColorSequence.new(tint)
+		elseif sparkle then
+			sparkle:Destroy()
+		end
 		if level > 0 then
 			pod.Color = POD_COLORS[podIndex]
 			pod.Material = Enum.Material.Neon
@@ -249,7 +301,9 @@ local function refreshPlot(plot: Plot)
 			pod.Size = Vector3.new(s, s, s)
 			light.Range = 8 + math.min(level, 60) * 0.2
 			p.ActionText = `Upgrade ({Economy.format(Economy.upgradeCost(podIndex, level))})`
-			plot.podLabels[podIndex].Text = `{POD_NAMES[podIndex]} Lv {level}\n+{Economy.format(Economy.podRate(podIndex, level))}/s`
+			local prefix = if mutation then `{mutation} ` else ""
+			local podRate = Economy.podRate(podIndex, level) * Economy.mutationMultiplier(mutation)
+			plot.podLabels[podIndex].Text = `{prefix}{POD_NAMES[podIndex]} Lv {level}\n+{Economy.format(podRate)}/s`
 		else
 			pod.Color = Color3.fromRGB(70, 70, 80)
 			pod.Material = Enum.Material.Glass
@@ -273,6 +327,30 @@ local function refreshPlot(plot: Plot)
 	end
 end
 
+-- Charm Cart: shared stock for the whole server, restocked on a timer.
+local cartStock: { string } = {}
+local cartRestockAt = 0
+local rng = Random.new()
+
+local function cartStateFor(player: Player, profile: { [string]: any })
+	local items = {}
+	local rate = math.max(Economy.totalRate(profile.Pods, profile.Blooms, 1, profile.Mutations), 0.5)
+	for _, id in cartStock do
+		local charm = Charms.get(id)
+		if charm then
+			table.insert(items, {
+				id = id,
+				name = charm.name,
+				rarity = charm.rarity,
+				bonus = charm.bonus,
+				price = Charms.price(charm, rate),
+				owned = profile.Charms[id] == true,
+			})
+		end
+	end
+	return { items = items, restockIn = math.max(0, cartRestockAt - os.clock()) }
+end
+
 local function pushState(player: Player)
 	local profile = data:get(player)
 	if not profile then
@@ -286,6 +364,12 @@ local function pushState(player: Player)
 		blooms = profile.Blooms,
 		earnedThisBloom = profile.EarnedThisBloom,
 		bloomThreshold = Economy.bloomThreshold(profile.Blooms),
+		starfallEndsIn = math.max(0, starfallEndsAt - os.clock()),
+		canBuyRandom = canBuyRandom(player),
+		charmsOwned = profile.Charms,
+		charmCount = Charms.ownedCount(profile.Charms),
+		charmMultiplier = Charms.multiplier(profile.Charms),
+		cart = cartStateFor(player, profile),
 		hasPlot = plotOf[player] ~= nil,
 		products = Config.DevProducts,
 		passes = Config.GamePasses,
@@ -303,6 +387,19 @@ local function addGlow(profile: { [string]: any }, amount: number)
 	profile.LifetimeGlow += amount
 end
 
+local function updateSign(plot: Plot)
+	local player = plot.owner
+	local profile = player and data:get(player)
+	if not player or not profile then
+		return
+	end
+	local mutations = 0
+	for _ in profile.Mutations do
+		mutations += 1
+	end
+	plot.sign.Text = `{player.DisplayName}'s Garden\n✦ {Charms.ownedCount(profile.Charms)}/{#Charms.List} charms · ★ {mutations} mutations · Bloom {profile.Blooms}`
+end
+
 local function ownerOf(plot: Plot, player: Player): { [string]: any }?
 	if plot.owner ~= player then
 		return nil
@@ -312,6 +409,7 @@ end
 
 refreshPlotLater = function(plot: Plot, player: Player)
 	refreshPlot(plot)
+	updateSign(plot)
 	pushState(player)
 end
 
@@ -367,8 +465,154 @@ for _, plot in plots do
 		profile.Pods = { 0, 0, 0, 0, 0, 0 }
 		toastEvent:FireClient(player, `Your garden Bloomed! Permanent x{Economy.bloomMultiplier(profile.Blooms)} glow`)
 		refreshPlot(plot)
+		updateSign(plot)
 		pushState(player)
 	end)
+end
+
+local ORIGINAL_AMBIENT = Lighting.Ambient
+local ORIGINAL_OUTDOOR = Lighting.OutdoorAmbient
+
+local function startStarfall(seconds: number, summonedBy: string?)
+	local now = os.clock()
+	starfallEndsAt = math.max(starfallEndsAt, now) + seconds
+	Lighting.Ambient = Color3.fromRGB(110, 80, 170)
+	Lighting.OutdoorAmbient = Color3.fromRGB(120, 90, 190)
+	local message = if summonedBy
+		then `{summonedBy} summoned a STARFALL! x{Economy.STARFALL_BOOST} glow for everyone, and pods may mutate!`
+		else `A STARFALL has begun! x{Economy.STARFALL_BOOST} glow, and pods may mutate!`
+	toastEvent:FireAllClients(message)
+end
+
+-- Falling-star visuals + end-of-event cleanup + natural cadence.
+task.spawn(function()
+	local wasActive = false
+	while true do
+		task.wait(0.25)
+		local active = starfallActive()
+		if active then
+			wasActive = true
+			local angle = math.random() * math.pi * 2
+			local radius = math.random() * (Config.PlotRadius + 30)
+			local star = Instance.new("Part")
+			star.Anchored = false
+			star.CanCollide = false
+			star.CanQuery = false
+			star.CanTouch = false
+			star.Shape = Enum.PartType.Ball
+			star.Size = Vector3.new(0.8, 0.8, 0.8)
+			star.Material = Enum.Material.Neon
+			star.Color = Color3.fromRGB(255, 240, 200)
+			star.Position = Vector3.new(math.cos(angle) * radius, 140, math.sin(angle) * radius)
+			star.AssemblyLinearVelocity = Vector3.new(math.random(-20, 20), -60, math.random(-20, 20))
+			star.Parent = Workspace
+			Debris:AddItem(star, 3)
+		elseif wasActive then
+			wasActive = false
+			lastStarfallEnded = os.clock()
+			Lighting.Ambient = ORIGINAL_AMBIENT
+			Lighting.OutdoorAmbient = ORIGINAL_OUTDOOR
+			toastEvent:FireAllClients("The Starfall has faded. Next one soon...")
+		elseif os.clock() - lastStarfallEnded >= Config.StarfallEverySeconds and #Players:GetPlayers() > 0 then
+			startStarfall(Config.StarfallDurationSeconds, nil)
+		end
+	end
+end)
+
+-- Cart: build the stall in the middle of the map.
+local cartPart = part({
+	Name = "CharmCart",
+	Size = Vector3.new(10, 6, 6),
+	CFrame = CFrame.new(0, 3.5, 0),
+	Material = Enum.Material.Wood,
+	Color = Color3.fromRGB(150, 100, 70),
+	Parent = Workspace,
+})
+local cartLabel = billboard(cartPart, 6, 70)
+
+local function restockCart(byName: string?)
+	cartStock = Charms.rollStock(function()
+		return rng:NextNumber()
+	end)
+	cartRestockAt = os.clock() + Charms.RESTOCK_SECONDS
+	local best = "Common"
+	local order = { Common = 1, Rare = 2, Epic = 3, Legendary = 4 }
+	local names = {}
+	for _, id in cartStock do
+		local c = Charms.get(id)
+		if c then
+			table.insert(names, c.name)
+			if order[c.rarity] > order[best] then
+				best = c.rarity
+			end
+		end
+	end
+	if byName then
+		toastEvent:FireAllClients(`{byName} restocked the Charm Cart for everyone!`)
+	elseif best == "Legendary" or best == "Epic" then
+		toastEvent:FireAllClients(`The Charm Cart restocked with a {best} charm!`)
+	end
+	for _, p in Players:GetPlayers() do
+		pushState(p)
+	end
+end
+restockCart(nil)
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if os.clock() >= cartRestockAt then
+			restockCart(nil)
+		end
+		local left = math.max(0, math.floor(cartRestockAt - os.clock()))
+		local names = {}
+		for _, id in cartStock do
+			local c = Charms.get(id)
+			if c then
+				table.insert(names, `{c.name} ({c.rarity})`)
+			end
+		end
+		cartLabel.Text = `CHARM CART · restock in {string.format("%d:%02d", left // 60, left % 60)}\n{table.concat(names, " · ")}`
+	end
+end)
+
+local charmCooldown: { [Player]: number } = {}
+buyCharmFunction.OnServerInvoke = function(player: Player, id: unknown): (boolean, string)
+	local now = os.clock()
+	if (charmCooldown[player] or 0) > now - 0.3 then
+		return false, "Slow down"
+	end
+	charmCooldown[player] = now
+	if type(id) ~= "string" or #id > 32 then
+		return false, "Bad request"
+	end
+	local profile = data:get(player)
+	local charm = Charms.get(id)
+	if not profile or not charm then
+		return false, "Not available"
+	end
+	if not table.find(cartStock, id) then
+		return false, "Not in the cart right now"
+	end
+	if profile.Charms[id] then
+		return false, "You already have this charm"
+	end
+	local rate = math.max(Economy.totalRate(profile.Pods, profile.Blooms, 1, profile.Mutations), 0.5)
+	local price = Charms.price(charm, rate)
+	if profile.Glow < price then
+		return false, `Need {Economy.format(price - profile.Glow)} more glow`
+	end
+	profile.Glow -= price
+	profile.Charms[id] = true
+	if charm.rarity == "Legendary" or charm.rarity == "Epic" then
+		toastEvent:FireAllClients(`{player.DisplayName} got the {charm.rarity} {charm.name}!`)
+	end
+	local plot = plotOf[player]
+	if plot then
+		updateSign(plot)
+	end
+	pushState(player)
+	return true, `{charm.name}: +{math.floor(charm.bonus * 100)}% glow forever`
 end
 
 -- Production tick
@@ -380,6 +624,21 @@ task.spawn(function()
 			if profile then
 				profile.LastSeen = os.time()
 				local produced = rateOf(player, profile) * Config.TickSeconds
+				if starfallActive() then
+					for podIndex, level in profile.Pods do
+						if level > 0 and math.random() < Economy.MUTATION_CHANCE_PER_SECOND * Config.TickSeconds then
+							local key = tostring(podIndex)
+							local before = profile.Mutations[key]
+							local after = Economy.nextMutation(before)
+							if after ~= before then
+								profile.Mutations[key] = after
+								toastEvent:FireAllClients(`{player.DisplayName}'s {POD_NAMES[podIndex]} mutated: {after}!`)
+								refreshPlot(plot)
+								updateSign(plot)
+							end
+						end
+					end
+				end
 				if Purchases.ownsPass(player, Config.GamePasses.AutoCollect) then
 					addGlow(profile, produced + profile.Stored)
 					profile.Stored = 0
@@ -407,6 +666,20 @@ if Config.DevProducts.GlowPack ~= 0 then
 		end
 	end
 end
+if Config.DevProducts.RestockCart ~= 0 then
+	handlers[Config.DevProducts.RestockCart] = function(player, _profile)
+		return function()
+			restockCart(player.DisplayName)
+		end
+	end
+end
+if Config.DevProducts.SummonStarfall ~= 0 then
+	handlers[Config.DevProducts.SummonStarfall] = function(player, _profile)
+		return function()
+			startStarfall(Config.StarfallDurationSeconds, player.DisplayName)
+		end
+	end
+end
 Purchases.init(data, handlers, function(player)
 	toastEvent:FireClient(player, "Pass activated. Thank you!")
 	pushState(player)
@@ -424,6 +697,7 @@ local function onPlayerAdded(player: Player)
 	blooms.Parent = ls
 	ls.Parent = player
 
+	task.spawn(canBuyRandom, player) -- warm the policy cache off the tick loop
 	local profile = data:load(player)
 	if not profile then
 		return
@@ -431,7 +705,7 @@ local function onPlayerAdded(player: Player)
 
 	if profile.LastSeen > 0 then
 		local away = os.time() - profile.LastSeen
-		local earned = Economy.offlineEarnings(Economy.totalRate(profile.Pods, profile.Blooms, 1), away)
+		local earned = Economy.offlineEarnings(Economy.totalRate(profile.Pods, profile.Blooms, 1, profile.Mutations) * Charms.multiplier(profile.Charms), away)
 		if earned > 0 then
 			addGlow(profile, earned)
 			task.delay(4, function()
@@ -453,6 +727,7 @@ local function onPlayerAdded(player: Player)
 	local plot = plotOf[player]
 	if plot then
 		refreshPlot(plot)
+		updateSign(plot)
 		local function moveToPlot(character: Model)
 			character:WaitForChild("HumanoidRootPart")
 			task.defer(function()
@@ -479,6 +754,8 @@ Players.PlayerRemoving:Connect(function(player)
 	if profile then
 		profile.LastSeen = os.time()
 	end
+	randomAllowed[player] = nil
+	charmCooldown[player] = nil
 	local plot = plotOf[player]
 	if plot then
 		plot.owner = nil
