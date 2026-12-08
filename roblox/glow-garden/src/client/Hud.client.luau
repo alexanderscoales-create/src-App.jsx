@@ -71,6 +71,20 @@ local bloomFill = meter(panel, UDim2.fromOffset(12, 134), Color3.fromRGB(255, 15
 local hint = label(panel, UDim2.new(1, -24, 0, 16), UDim2.fromOffset(12, 148), 12, Color3.fromRGB(150, 150, 170))
 hint.Text = "Walk up to pods and press E to grow them"
 
+-- Starter quest card, under the main panel
+local questCard = Instance.new("Frame")
+questCard.Size = UDim2.fromOffset(280, 58)
+questCard.Position = UDim2.fromOffset(12, 248)
+questCard.BackgroundColor3 = Color3.fromRGB(60, 44, 18)
+questCard.BackgroundTransparency = 0.1
+questCard.Visible = false
+questCard.Parent = gui
+corner(questCard, 12)
+local questTitle = label(questCard, UDim2.new(1, -24, 0, 16), UDim2.fromOffset(12, 6), 12, Color3.fromRGB(255, 200, 110))
+local questText = label(questCard, UDim2.new(1, -24, 0, 32), UDim2.fromOffset(12, 22), 14)
+questText.TextWrapped = true
+questText.TextYAlignment = Enum.TextYAlignment.Top
+
 local store = Instance.new("Frame")
 -- Sized by its buttons (up to seven), and centred on the right edge whatever the count.
 store.Size = UDim2.fromOffset(170, 0)
@@ -321,6 +335,11 @@ stateEvent.OnClientEvent:Connect(function(s)
 	summonButton.Visible = s.products.SummonStarfall ~= 0 and s.canBuyRandom
 	restockButton.Visible = s.products.RestockCart ~= 0 and s.canBuyRandom
 	starterButton.Visible = s.products.StarterPack ~= 0 and not s.starterPackBought
+	questCard.Visible = s.quest ~= nil
+	if s.quest then
+		questTitle.Text = `Quest {s.quest.step} of {s.quest.total}  ·  reward {Economy.format(s.quest.reward)} glow`
+		questText.Text = s.quest.text
+	end
 	local left = math.floor(s.cart.restockIn)
 	cartButton.Text = string.format("Charm Cart %d:%02d", left // 60, left % 60)
 	renderCart()

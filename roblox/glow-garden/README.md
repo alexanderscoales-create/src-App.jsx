@@ -29,6 +29,10 @@ plants that fill your lantern with **glow**. Spend glow on upgrades, then **Bloo
 
 9. The **Brightest Gardens** board beside the cart shows the all-time top 10 by lifetime glow, across every server.
 
+10. **Starter quests:** seven quests in order (unlock a pod, collect the lantern, reach level 5, unlock the
+    second pod, buy a charm, catch a Starfall, Bloom), each paying glow. They teach every feature and speed
+    up the slow first two minutes, which matters because Roblox penalises games people leave quickly.
+
 ### Published odds (Charm Cart, per restock; from 200k simulated restocks)
 Contains at least one Epic: **42%**. Contains a Legendary: **12% (about 1 in 8)**. Per slot,
 the rarity weights are Common 60, Rare 28, Epic 10 and Legendary 2.5. Each rarity's weight is

@@ -26,6 +26,9 @@ local TEMPLATE = {
 	Pods = { 0, 0, 0, 0, 0, 0 },
 	Charms = {}, -- [charmId] = true; survives Bloom
 	StarterPackBought = false,
+	QuestIndex = 1, -- next starter quest (see QUESTS); past the end = all done
+	QuestCollected = false,
+	QuestStarfall = false,
 	LastGiftDay = -1, -- days since epoch (UTC) of the last daily gift
 	GiftStreak = 0,
 	Mutations = {}, -- [tostring(podIndex)] = "Starlit" | "Radiant" | "Celestial"; survives Bloom
@@ -364,6 +367,33 @@ local function cartStateFor(player: Player, profile: { [string]: any })
 	return { items = items, restockIn = math.max(0, cartRestockAt - os.clock()) }
 end
 
+-- Starter quests: a goal and a reward for each of the first few minutes, so new
+-- players learn every feature and never sit waiting with nothing to aim for.
+type Quest = { text: string, reward: number, done: ({ [string]: any }) -> boolean }
+local QUESTS: { Quest } = {
+	{ text = "Unlock your first pod: walk up to it and press E", reward = 25, done = function(p)
+		return p.Pods[1] >= 1
+	end },
+	{ text = "Collect the glow from your Lantern", reward = 40, done = function(p)
+		return p.QuestCollected
+	end },
+	{ text = "Grow your Moss Bulb to level 5", reward = 120, done = function(p)
+		return p.Pods[1] >= 5
+	end },
+	{ text = "Unlock the Dew Lily (second pod)", reward = 300, done = function(p)
+		return p.Pods[2] >= 1
+	end },
+	{ text = "Buy a charm from the Charm Cart in the middle", reward = 500, done = function(p)
+		return Charms.ownedCount(p.Charms) >= 1
+	end },
+	{ text = "Be in your garden during a Starfall", reward = 1000, done = function(p)
+		return p.QuestStarfall
+	end },
+	{ text = "Bloom your garden at the Bloom Tree", reward = 5000, done = function(p)
+		return p.Blooms >= 1
+	end },
+}
+
 local function pushState(player: Player)
 	local profile = data:get(player)
 	if not profile then
@@ -384,6 +414,9 @@ local function pushState(player: Player)
 		charmMultiplier = Charms.multiplier(profile.Charms),
 		cart = cartStateFor(player, profile),
 		starterPackBought = profile.StarterPackBought,
+		quest = if QUESTS[profile.QuestIndex]
+			then { text = QUESTS[profile.QuestIndex].text, reward = QUESTS[profile.QuestIndex].reward, step = profile.QuestIndex, total = #QUESTS }
+			else nil,
 		hasPlot = plotOf[player] ~= nil,
 		products = Config.DevProducts,
 		passes = Config.GamePasses,
@@ -424,6 +457,16 @@ local function ensureNotStuck(profile: { [string]: any })
 	end
 	if profile.Glow < Economy.baseCost(1) and profile.Stored < 1 then
 		profile.Glow = Economy.baseCost(1)
+	end
+end
+
+local function checkQuests(player: Player, profile: { [string]: any })
+	local quest = QUESTS[profile.QuestIndex]
+	-- One quest per check, so each reward gets its own message.
+	if quest and quest.done(profile) then
+		profile.QuestIndex += 1
+		addGlow(profile, quest.reward)
+		toastEvent:FireClient(player, `Quest done! +{Economy.format(quest.reward)} glow`)
 	end
 end
 
@@ -470,6 +513,7 @@ for _, plot in plots do
 		local amount = math.floor(profile.Stored)
 		profile.Stored -= amount
 		addGlow(profile, amount)
+		profile.QuestCollected = true
 		toastEvent:FireClient(player, `+{Economy.format(amount)} glow`)
 		refreshPlot(plot)
 		pushState(player)
@@ -668,15 +712,20 @@ task.spawn(function()
 						end
 					end
 				end
+				if starfallActive() then
+					profile.QuestStarfall = true
+				end
 				if Purchases.ownsPass(player, Config.GamePasses.AutoCollect) then
 					addGlow(profile, produced + profile.Stored)
 					profile.Stored = 0
+					profile.QuestCollected = true -- auto-collect owners never press the lantern
 				else
 					profile.Stored = math.min(profile.Stored + produced, capacity(player, profile))
 				end
 				local cap = capacity(player, profile)
 				plot.lanternLabel.Text = `{Economy.format(profile.Stored)} / {Economy.format(cap)}`
 				plot.lantern.Transparency = 0.6 - 0.5 * math.clamp(profile.Stored / cap, 0, 1)
+				checkQuests(player, profile)
 				pushState(player)
 			end
 		end
