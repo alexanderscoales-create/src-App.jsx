@@ -507,7 +507,11 @@ for _, plot in plots do
 
 	plot.lanternPrompt.Triggered:Connect(function(player)
 		local profile = ownerOf(plot, player)
-		if not profile or profile.Stored < 1 then
+		if not profile then
+			return
+		end
+		if profile.Stored < 1 then
+			toastEvent:FireClient(player, "Your lantern is still filling. Try again in a moment.")
 			return
 		end
 		local amount = math.floor(profile.Stored)
@@ -690,43 +694,53 @@ end
 
 -- Production tick
 task.spawn(function()
+	-- One player's tick. Run under pcall so an error for one player can never stop
+	-- production for the whole server.
+	local function tickPlayer(player: Player, plot: Plot)
+		local profile = data:get(player)
+		if not profile then
+			return
+		end
+		profile.LastSeen = os.time()
+		local produced = rateOf(player, profile) * Config.TickSeconds
+		if starfallActive() then
+			for podIndex, level in profile.Pods do
+				if level > 0 and math.random() < Economy.MUTATION_CHANCE_PER_SECOND * Config.TickSeconds then
+					local key = tostring(podIndex)
+					local before = profile.Mutations[key]
+					local after = Economy.nextMutation(before)
+					if after ~= before then
+						profile.Mutations[key] = after
+						toastEvent:FireAllClients(`{player.DisplayName}'s {POD_NAMES[podIndex]} mutated: {after}!`)
+						refreshPlot(plot)
+						updateSign(plot)
+					end
+				end
+			end
+		end
+		if starfallActive() then
+			profile.QuestStarfall = true
+		end
+		if Purchases.ownsPass(player, Config.GamePasses.AutoCollect) then
+			addGlow(profile, produced + profile.Stored)
+			profile.Stored = 0
+			profile.QuestCollected = true -- auto-collect owners never press the lantern
+		else
+			profile.Stored = math.min(profile.Stored + produced, capacity(player, profile))
+		end
+		local cap = capacity(player, profile)
+		plot.lanternLabel.Text = `{Economy.format(profile.Stored)} / {Economy.format(cap)}`
+		plot.lantern.Transparency = 0.6 - 0.5 * math.clamp(profile.Stored / cap, 0, 1)
+		checkQuests(player, profile)
+		pushState(player)
+	end
+
 	while true do
 		task.wait(Config.TickSeconds)
 		for player, plot in plotOf do
-			local profile = data:get(player)
-			if profile then
-				profile.LastSeen = os.time()
-				local produced = rateOf(player, profile) * Config.TickSeconds
-				if starfallActive() then
-					for podIndex, level in profile.Pods do
-						if level > 0 and math.random() < Economy.MUTATION_CHANCE_PER_SECOND * Config.TickSeconds then
-							local key = tostring(podIndex)
-							local before = profile.Mutations[key]
-							local after = Economy.nextMutation(before)
-							if after ~= before then
-								profile.Mutations[key] = after
-								toastEvent:FireAllClients(`{player.DisplayName}'s {POD_NAMES[podIndex]} mutated: {after}!`)
-								refreshPlot(plot)
-								updateSign(plot)
-							end
-						end
-					end
-				end
-				if starfallActive() then
-					profile.QuestStarfall = true
-				end
-				if Purchases.ownsPass(player, Config.GamePasses.AutoCollect) then
-					addGlow(profile, produced + profile.Stored)
-					profile.Stored = 0
-					profile.QuestCollected = true -- auto-collect owners never press the lantern
-				else
-					profile.Stored = math.min(profile.Stored + produced, capacity(player, profile))
-				end
-				local cap = capacity(player, profile)
-				plot.lanternLabel.Text = `{Economy.format(profile.Stored)} / {Economy.format(cap)}`
-				plot.lantern.Transparency = 0.6 - 0.5 * math.clamp(profile.Stored / cap, 0, 1)
-				checkQuests(player, profile)
-				pushState(player)
+			local ok, err = pcall(tickPlayer, player, plot)
+			if not ok then
+				warn(`[GlowGarden] tick failed for {player.Name}: {err}`)
 			end
 		end
 	end

@@ -79,6 +79,7 @@ store.Position = UDim2.new(1, -12, 0.5, 0)
 store.BackgroundTransparency = 1
 store.Parent = gui
 local layout = Instance.new("UIListLayout")
+layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding = UDim.new(0, 8)
 layout.Parent = store
 
@@ -159,6 +160,7 @@ scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
 scroller.CanvasSize = UDim2.new()
 scroller.Parent = shopPanel
 local rows = Instance.new("UIListLayout")
+rows.SortOrder = Enum.SortOrder.LayoutOrder
 rows.Padding = UDim.new(0, 6)
 rows.Parent = scroller
 

@@ -94,6 +94,7 @@ store.Position = UDim2.new(1, -12, 0.5, 0)
 store.BackgroundTransparency = 1
 store.Parent = gui
 local list = Instance.new("UIListLayout")
+list.SortOrder = Enum.SortOrder.LayoutOrder
 list.Padding = UDim.new(0, 8)
 list.Parent = store
 
@@ -185,6 +186,7 @@ cartList.Position = UDim2.fromOffset(12, 66)
 cartList.BackgroundTransparency = 1
 cartList.Parent = cartPanel
 local cartLayout = Instance.new("UIListLayout")
+cartLayout.SortOrder = Enum.SortOrder.LayoutOrder
 cartLayout.Padding = UDim.new(0, 6)
 cartLayout.Parent = cartList
 
