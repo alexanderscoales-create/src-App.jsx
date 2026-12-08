@@ -928,6 +928,46 @@ local function buildBoard(): TextLabel
 end
 
 local boardText = buildBoard()
+
+-- "In the shop today" billboard beside the start: the daily limited trails, plus a
+-- countdown to the next rotation. Scarcity people can see is what makes them come back.
+do
+	local start = built.parts[0]
+	local sign = Instance.new("Part")
+	sign.Name = "TodaysTrails"
+	sign.Anchored = true
+	sign.Size = Vector3.new(12, 7, 1)
+	sign.CFrame = CFrame.new(start.Position + Vector3.new(-14, 5, -6)) * CFrame.Angles(0, math.rad(35), 0)
+	sign.Material = Enum.Material.SmoothPlastic
+	sign.Color = Color3.fromRGB(35, 20, 45)
+	sign.Parent = built.model
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back
+	gui.CanvasSize = Vector2.new(600, 350)
+	gui.LightInfluence = 0
+	gui.Parent = sign
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.TextColor3 = Color3.fromRGB(255, 225, 140)
+	text.Font = Enum.Font.GothamBold
+	text.TextScaled = true
+	text.Parent = gui
+	local names = {}
+	for _, id in Cosmetics.featured(day) do
+		local t = Cosmetics.get(id)
+		if t then
+			table.insert(names, `{t.name} ({t.rarity})`)
+		end
+	end
+	task.spawn(function()
+		while sign.Parent do
+			local left = math.max(0, (day + 1) * 86400 - os.time())
+			text.Text = `LIMITED TRAILS TODAY\n{table.concat(names, "\n")}\nGone in {left // 3600}h {(left % 3600) // 60}m`
+			task.wait(30)
+		end
+	end)
+end
 local nameCache: { [number]: string } = {}
 task.spawn(function()
 	while true do

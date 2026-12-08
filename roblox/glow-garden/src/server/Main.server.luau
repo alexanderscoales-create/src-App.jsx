@@ -389,7 +389,7 @@ local QUESTS: { Quest } = {
 	{ text = "Be in your garden during a Starfall", reward = 1000, done = function(p)
 		return p.QuestStarfall
 	end },
-	{ text = "Bloom your garden at the Bloom Tree", reward = 5000, done = function(p)
+	{ text = "Bloom your garden at the Bloom Tree", reward = 1500, done = function(p) -- below the Epic charm floor (3,000), so it can't skip progression
 		return p.Blooms >= 1
 	end },
 }

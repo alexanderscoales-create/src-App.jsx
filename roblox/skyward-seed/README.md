@@ -54,7 +54,7 @@ Paste the IDs into `src/shared/Config.luau`. A run that uses a skip still pays c
 
 ## Next updates, ranked
 1. ~~Coin shop for trails~~ and ~~daily streak~~: done.
-2. **Limited trail countdown** on a billboard at spawn ("Prism returns in 3 days?"), to build FOMO.
+2. ~~Limited trail billboard at spawn~~: done (today's two limited trails and a countdown to the rotation).
 3. **Hard mode**: tower 2 from the same seed with faster phases and smaller platforms.
 4. **All-time leaderboard** of total summits.
 5. **Spectate the leader** button.
