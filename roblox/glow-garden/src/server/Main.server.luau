@@ -4,6 +4,7 @@
 -- Every action goes through server-side ProximityPrompts, so there are no
 -- client->server remotes to exploit.
 
+local DataStoreService = game:GetService("DataStoreService")
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -846,3 +847,73 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 data:startAutosave(Config.AutosaveSeconds)
+
+-- All-time "Brightest Gardens" board: social flex, and a reason to keep blooming.
+local lifetimeBoard: OrderedDataStore? = nil
+pcall(function()
+	lifetimeBoard = DataStoreService:GetOrderedDataStore(Config.LeaderboardName)
+end)
+local MAX_SCORE = 9e15 -- OrderedDataStore holds integers; cap well inside the safe range
+
+local boardPart = part({
+	Name = "BrightestGardens",
+	Size = Vector3.new(16, 11, 1),
+	CFrame = CFrame.new(0, 9, -14),
+	Material = Enum.Material.SmoothPlastic,
+	Color = Color3.fromRGB(25, 22, 40),
+	Parent = Workspace,
+})
+local boardGui = Instance.new("SurfaceGui")
+boardGui.Face = Enum.NormalId.Back
+boardGui.CanvasSize = Vector2.new(800, 550)
+boardGui.Parent = boardPart
+local boardText = Instance.new("TextLabel")
+boardText.Size = UDim2.fromScale(1, 1)
+boardText.BackgroundTransparency = 1
+boardText.TextColor3 = Color3.fromRGB(255, 240, 200)
+boardText.Font = Enum.Font.GothamBold
+boardText.TextSize = 34
+boardText.TextXAlignment = Enum.TextXAlignment.Left
+boardText.TextYAlignment = Enum.TextYAlignment.Top
+boardText.Text = "  Brightest Gardens (all time)\n  loading..."
+boardText.Parent = boardGui
+
+local nameCache: { [number]: string } = {}
+task.spawn(function()
+	while true do
+		local store = lifetimeBoard
+		if store then
+			-- Submit everyone in this server, then read the top 10.
+			for _, p in Players:GetPlayers() do
+				local profile = data:get(p)
+				if profile then
+					local score = math.floor(math.min(profile.LifetimeGlow, MAX_SCORE))
+					pcall(function()
+						store:SetAsync(tostring(p.UserId), score)
+					end)
+				end
+			end
+			local ok, pages = pcall(function()
+				return store:GetSortedAsync(false, 10)
+			end)
+			if ok and pages then
+				local lines = { "  Brightest Gardens (all time)" }
+				for rank, entry in pages:GetCurrentPage() do
+					local userId = tonumber(entry.key) or 0
+					local name = nameCache[userId]
+					if not name then
+						local okName, result = pcall(Players.GetNameFromUserIdAsync, Players, userId)
+						name = if okName then result else "?"
+						nameCache[userId] = name
+					end
+					table.insert(lines, `  {rank}. {name}   ✦ {Economy.format(entry.value)}`)
+				end
+				if #lines == 1 then
+					table.insert(lines, "  Be the first!")
+				end
+				boardText.Text = table.concat(lines, "\n")
+			end
+		end
+		task.wait(90)
+	end
+end)

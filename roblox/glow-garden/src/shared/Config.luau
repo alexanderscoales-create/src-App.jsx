@@ -24,6 +24,7 @@ local Config = {
 	PlotRadius = 90,
 
 	DataStoreName = "GlowGarden_Player_v1",
+	LeaderboardName = "GlowGarden_Lifetime_v1",
 	AutosaveSeconds = 60,
 	TickSeconds = 1,
 }

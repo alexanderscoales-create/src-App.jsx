@@ -27,6 +27,8 @@ plants that fill your lantern with **glow**. Spend glow on upgrades, then **Bloo
    by 5 minutes a day up to 35 minutes on a 7-day streak, and a missed day resets the streak. This is aimed
    at Roblox's 28-day retention ranking.
 
+9. The **Brightest Gardens** board beside the cart shows the all-time top 10 by lifetime glow, across every server.
+
 ### Published odds (Charm Cart, per restock; from 200k simulated restocks)
 Contains at least one Epic: **42%**. Contains a Legendary: **12% (about 1 in 8)**. Per slot,
 the rarity weights are Common 60, Rare 28, Epic 10 and Legendary 2.5. Each rarity's weight is
