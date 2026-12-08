@@ -22,7 +22,20 @@ python3 tools/simulate_economy.py   # minutes of play to each Bloom
 To type-check, install [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) (the VS Code
 extension "Luau Language Server" does it for you). Open a game folder and fix anything it underlines.
 
-## Opening a game
+## Quickest way to open a game (no Rojo)
+
+Download `places/GlowGarden.rbxlx` (or `SkywardSeed.rbxlx`) and double-click it. It opens in
+Roblox Studio with every script in place, plus a baseplate. Then:
+
+1. File → Publish to Roblox.
+2. Game Settings → Security → turn on **Enable Studio Access to API Services**.
+3. Press Play, then check the Output window (View → Output) and send me any red errors.
+
+These files are generated from `src/` by `python3 tools/build_place.py`, so rebuild them after
+editing the code. Edits you make inside Studio won't flow back to `src/`: use Rojo (below) once
+you're editing regularly.
+
+## Opening a game with Rojo (for ongoing development)
 
 1. Install Rojo. Either use the Studio plugin (Plugins tab, search "Rojo") plus the CLI from
    <https://rojo.space>, or use `rokit add rojo-rbx/rojo`.

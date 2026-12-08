@@ -1,0 +1,1610 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Workspace" referent="RBX00000003"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX00000001"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3><Color3uint8 name="Color3uint8">4284702562</Color3uint8></Properties></Item><Item class="SpawnLocation" referent="RBX00000002"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>20</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><Color3uint8 name="Color3uint8">4283144011</Color3uint8></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX00000009"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX00000008"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX00000004"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Every tunable in one place. Replace the 0 IDs with your own after you
+-- create the products in Creator Dashboard (Monetization > Passes / Developer Products).
+
+local Config = {
+	-- Monetisation (0 = disabled; the buttons hide themselves)
+	DevProducts = {
+		SkipCheckpoint = 0, -- jump to the next checkpoint (run no longer counts for the leaderboard)
+		CoinPack = 0, -- +CoinPackAmount coins
+	},
+	GamePasses = {
+		DoubleCoins = 0,
+	},
+	CoinPackAmount = 500,
+
+	-- Course
+	StageCount = 100, -- platforms per daily tower; the last one is the summit
+	CheckpointEvery = 10,
+	StartPosition = { x = 0, y = 6, z = 0 },
+	FallDistance = 35, -- studs below your checkpoint before you are returned to it
+
+	-- Rewards
+	CoinsPerCheckpoint = 10,
+	SummitCoins = 250,
+	DailyFirstSummitBonus = 250,
+
+	-- Data
+	DataStoreName = "SkywardSeed_Player_v1",
+	LeaderboardPrefix = "SkywardSeed_Daily_v1_",
+	AutosaveSeconds = 60,
+}
+
+return Config
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000005"><Properties><string name="Name">Cosmetics</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Trails: the coin sink. Pure data + deterministic daily rotation (no Roblox
+-- APIs except Color3 values, which the server/client both have).
+--
+-- Why this earns: coins only matter if they buy something people can show off.
+-- "Always" trails give a steady goal; "limited" trails appear in the shop for one
+-- UTC day at a time, so players check in daily and buy coin packs when the trail
+-- they want is in rotation. Streak trails can't be bought at all: pure status.
+
+local Rng = require(script.Parent.Rng)
+
+export type Rarity = "Common" | "Rare" | "Epic" | "Legendary" | "Streak"
+
+export type Trail = {
+	id: string,
+	name: string,
+	price: number, -- coins; 0 = not purchasable
+	rarity: Rarity,
+	colors: { Color3 },
+	limited: boolean, -- only sold on days it's featured
+	streakRequired: number?, -- unlocked free at this summit streak
+}
+
+local Cosmetics = {}
+
+Cosmetics.FEATURED_PER_DAY = 2
+
+Cosmetics.Trails = {
+	{ id = "ember", name = "Ember", price = 150, rarity = "Common", colors = { Color3.fromRGB(255, 120, 40), Color3.fromRGB(255, 210, 80) }, limited = false },
+	{ id = "mint", name = "Mint Breeze", price = 150, rarity = "Common", colors = { Color3.fromRGB(120, 255, 190), Color3.fromRGB(200, 255, 240) }, limited = false },
+	{ id = "dusk", name = "Dusk", price = 400, rarity = "Rare", colors = { Color3.fromRGB(255, 150, 90), Color3.fromRGB(120, 90, 255) }, limited = false },
+	{ id = "frost", name = "Frostbite", price = 400, rarity = "Rare", colors = { Color3.fromRGB(180, 230, 255), Color3.fromRGB(255, 255, 255) }, limited = false },
+	{ id = "aurora", name = "Aurora", price = 1200, rarity = "Epic", colors = { Color3.fromRGB(80, 255, 160), Color3.fromRGB(90, 140, 255), Color3.fromRGB(220, 110, 255) }, limited = true },
+	{ id = "solar", name = "Solar Flare", price = 1200, rarity = "Epic", colors = { Color3.fromRGB(255, 240, 120), Color3.fromRGB(255, 90, 40) }, limited = true },
+	{ id = "void", name = "Voidwalker", price = 1500, rarity = "Epic", colors = { Color3.fromRGB(30, 0, 60), Color3.fromRGB(170, 60, 255) }, limited = true },
+	{ id = "sakura", name = "Sakura Drift", price = 1500, rarity = "Epic", colors = { Color3.fromRGB(255, 180, 220), Color3.fromRGB(255, 240, 250) }, limited = true },
+	{ id = "prism", name = "Prism", price = 3500, rarity = "Legendary", colors = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(255, 220, 60), Color3.fromRGB(80, 255, 120), Color3.fromRGB(80, 160, 255), Color3.fromRGB(200, 90, 255) }, limited = true },
+	{ id = "comet", name = "Comet Tail", price = 3500, rarity = "Legendary", colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 200, 255), Color3.fromRGB(20, 30, 80) }, limited = true },
+	{ id = "streak3", name = "Three-Peat", price = 0, rarity = "Streak", colors = { Color3.fromRGB(255, 215, 80), Color3.fromRGB(255, 255, 255) }, limited = false, streakRequired = 3 },
+	{ id = "streak7", name = "Week Warrior", price = 0, rarity = "Streak", colors = { Color3.fromRGB(255, 60, 120), Color3.fromRGB(255, 215, 80) }, limited = false, streakRequired = 7 },
+	{ id = "streak30", name = "Skyborn", price = 0, rarity = "Streak", colors = { Color3.fromRGB(150, 230, 255), Color3.fromRGB(255, 215, 80), Color3.fromRGB(255, 255, 255) }, limited = false, streakRequired = 30 },
+} :: { Trail }
+
+function Cosmetics.get(id: string): Trail?
+	for _, t in Cosmetics.Trails do
+		if t.id == id then
+			return t
+		end
+	end
+	return nil
+end
+
+-- The limited trails on sale today. Same answer on every server.
+function Cosmetics.featured(day: number): { string }
+	local pool: { string } = {}
+	for _, t in Cosmetics.Trails do
+		if t.limited then
+			table.insert(pool, t.id)
+		end
+	end
+	local rng = Rng.new(day * 7919 + 17)
+	local picks: { string } = {}
+	for _ = 1, math.min(Cosmetics.FEATURED_PER_DAY, #pool) do
+		local i = rng:int(1, #pool)
+		table.insert(picks, table.remove(pool, i) :: string)
+	end
+	return picks
+end
+
+-- Can this trail be bought today?
+function Cosmetics.onSale(trail: Trail, day: number): boolean
+	if trail.price <= 0 then
+		return false
+	end
+	if not trail.limited then
+		return true
+	end
+	return table.find(Cosmetics.featured(day), trail.id) ~= nil
+end
+
+-- New streak after summiting on `day`, given the last summit day and streak.
+function Cosmetics.nextStreak(lastDay: number, streak: number, day: number): number
+	if lastDay == day then
+		return streak
+	elseif lastDay == day - 1 then
+		return streak + 1
+	end
+	return 1
+end
+
+return Cosmetics
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000006"><Properties><string name="Name">Course</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Pure course generator: seed -> list of platform specs. No Roblox APIs so it
+-- runs in unit tests. Distances are tuned for default character physics
+-- (WalkSpeed 16, JumpPower 50 => ~7 stud jump height, ~13 stud running jump).
+
+local Rng = require(script.Parent.Rng)
+
+export type Kind = "start" | "normal" | "narrow" | "phase" | "crumble" | "bounce" | "checkpoint" | "summit"
+
+export type Platform = {
+	index: number,
+	kind: Kind,
+	x: number,
+	y: number,
+	z: number,
+	sx: number,
+	sy: number,
+	sz: number,
+	yaw: number, -- degrees, for narrow beams
+	phaseOffset: number, -- seconds, for phase platforms
+}
+
+local Course = {}
+
+Course.MAX_EDGE_GAP = 9
+Course.MAX_RISE = 4.5
+Course.BOUNCE_RISE = 14
+
+-- Largest safe edge-to-edge gap when the landing is `rise` studs higher, from
+-- default physics (JumpPower 50, gravity 196.2, WalkSpeed 16) with a 15% margin.
+-- At rise 0 this is ~8.2 studs; at rise 4.5 it drops to ~6.6.
+function Course.maxGapFor(rise: number): number
+	local v, g, speed = 50, 196.2, 16
+	local disc = math.max(0, v * v - 2 * g * rise)
+	local airtime = (v + math.sqrt(disc)) / g
+	return 0.85 * (speed * airtime + 1.5)
+end
+
+-- Days since Unix epoch, used as the daily seed. All servers agree.
+function Course.dailySeed(unixTime: number): number
+	return math.floor(unixTime / 86400)
+end
+
+-- 0 at the bottom, 1 at the top.
+local function difficulty(i: number, count: number): number
+	return math.clamp(i / count, 0, 1)
+end
+
+local function pickKind(rng: Rng.Rng, d: number, prevKind: Kind): Kind
+	-- Never two hard platforms in a row early on.
+	local hardChance = 0.15 + 0.5 * d
+	if prevKind ~= "normal" and prevKind ~= "checkpoint" and prevKind ~= "start" and d < 0.5 then
+		hardChance *= 0.4
+	end
+	if not rng:chance(hardChance) then
+		return "normal"
+	end
+	local r = rng:nextFloat()
+	if r < 0.3 then
+		return "narrow"
+	elseif r < 0.55 then
+		return "phase"
+	elseif r < 0.8 then
+		return "crumble"
+	end
+	return "bounce"
+end
+
+function Course.generate(seed: number, count: number, checkpointEvery: number, start: { x: number, y: number, z: number }): { Platform }
+	local rng = Rng.new(seed)
+	local list: { Platform } = {}
+
+	local heading = rng:range(0, 2 * math.pi)
+	local prev: Platform = {
+		index = 0,
+		kind = "start",
+		x = start.x,
+		y = start.y,
+		z = start.z,
+		sx = 16,
+		sy = 1,
+		sz = 16,
+		yaw = 0,
+		phaseOffset = 0,
+	}
+	table.insert(list, prev)
+
+	for i = 1, count do
+		local d = difficulty(i, count)
+		local kind: Kind
+		if i == count then
+			kind = "summit"
+		elseif i % checkpointEvery == 0 then
+			kind = "checkpoint"
+		else
+			kind = pickKind(rng, d, prev.kind)
+		end
+
+		-- Size shrinks as you climb.
+		local size = 9 - 4.5 * d + rng:range(-0.5, 0.5)
+		local sx, sz = size, size
+		local yaw = 0
+		if kind == "checkpoint" then
+			sx, sz = 12, 12
+		elseif kind == "summit" then
+			sx, sz = 20, 20
+		elseif kind == "narrow" then
+			sx, sz = 2, 10 + 4 * d
+		end
+
+		-- Wander the heading so the tower spirals instead of going in a line.
+		heading += rng:range(-0.9, 0.9)
+		local dirX, dirZ = math.cos(heading), math.sin(heading)
+		if kind == "narrow" then
+			yaw = math.deg(math.atan2(dirX, dirZ))
+		end
+
+		local gap = 3 + (Course.MAX_EDGE_GAP - 3) * (0.35 + 0.65 * d) * rng:range(0.6, 1)
+		local rise = rng:range(1, 2 + (Course.MAX_RISE - 2) * d)
+		if prev.kind == "bounce" then
+			rise = Course.BOUNCE_RISE
+			gap = math.min(gap, 6)
+		end
+		if kind == "checkpoint" or kind == "summit" then
+			gap = math.min(gap, 6)
+		end
+		if prev.kind ~= "bounce" then
+			gap = math.min(gap, Course.maxGapFor(rise))
+		end
+
+		-- Radius approximation keeps edge-to-edge distance = gap.
+		local prevReach = math.max(prev.sx, prev.sz) / 2
+		local nextReach = math.max(sx, sz) / 2
+		if prev.kind == "narrow" then
+			prevReach = prev.sz / 2
+		end
+		local dist = prevReach + gap + nextReach
+
+		local p: Platform = {
+			index = i,
+			kind = kind,
+			x = prev.x + dirX * dist,
+			y = prev.y + rise,
+			z = prev.z + dirZ * dist,
+			sx = sx,
+			sy = 1,
+			sz = sz,
+			yaw = yaw,
+			phaseOffset = rng:range(0, 3),
+		}
+		table.insert(list, p)
+		prev = p
+	end
+
+	return list
+end
+
+-- Index of the checkpoint a player should respawn at for a given reached stage.
+function Course.checkpointFor(stage: number, checkpointEvery: number): number
+	return stage - (stage % checkpointEvery)
+end
+
+return Course
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000007"><Properties><string name="Name">Rng</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Deterministic xorshift32 generator. Pure Luau (no Roblox APIs), so every
+-- server builds the identical course for the same seed and it can be unit
+-- tested outside Studio.
+
+local Rng = {}
+Rng.__index = Rng
+
+export type Rng = typeof(setmetatable({} :: { state: number }, Rng))
+
+function Rng.new(seed: number): Rng
+	local s = bit32.band(math.floor(seed), 0xFFFFFFFF)
+	if s == 0 then
+		s = 0x9E3779B9
+	end
+	local self = setmetatable({ state = s }, Rng)
+	-- Warm up so nearby seeds diverge quickly.
+	for _ = 1, 8 do
+		self:nextU32()
+	end
+	return self
+end
+
+function Rng.nextU32(self: Rng): number
+	local x = self.state
+	x = bit32.bxor(x, bit32.lshift(x, 13))
+	x = bit32.bxor(x, bit32.rshift(x, 17))
+	x = bit32.bxor(x, bit32.lshift(x, 5))
+	self.state = x
+	return x
+end
+
+-- Float in [0, 1).
+function Rng.nextFloat(self: Rng): number
+	return self:nextU32() / 4294967296
+end
+
+function Rng.range(self: Rng, lo: number, hi: number): number
+	return lo + (hi - lo) * self:nextFloat()
+end
+
+-- Integer in [lo, hi] inclusive.
+function Rng.int(self: Rng, lo: number, hi: number): number
+	return lo + (self:nextU32() % (hi - lo + 1))
+end
+
+function Rng.chance(self: Rng, p: number): boolean
+	return self:nextFloat() < p
+end
+
+return Rng
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX0000000F"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX0000000E"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX0000000A"><Properties><string name="Name">CourseBuilder</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Turns Course specs into parts in Workspace and runs the platform behaviours.
+
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Course = require(game:GetService("ReplicatedStorage").Shared.Course)
+
+local CourseBuilder = {}
+
+-- Colours climb from warm dusk to cold night sky as you go up.
+local BOTTOM = Color3.fromRGB(255, 170, 90)
+local TOP = Color3.fromRGB(120, 140, 255)
+
+local KIND_STYLE: { [string]: { color: Color3?, material: Enum.Material } } = {
+	start = { color = Color3.fromRGB(235, 235, 235), material = Enum.Material.SmoothPlastic },
+	normal = { color = nil, material = Enum.Material.SmoothPlastic },
+	narrow = { color = nil, material = Enum.Material.WoodPlanks },
+	phase = { color = Color3.fromRGB(140, 255, 230), material = Enum.Material.ForceField },
+	crumble = { color = Color3.fromRGB(170, 120, 90), material = Enum.Material.Slate },
+	bounce = { color = Color3.fromRGB(255, 90, 200), material = Enum.Material.Neon },
+	checkpoint = { color = Color3.fromRGB(110, 230, 120), material = Enum.Material.Neon },
+	summit = { color = Color3.fromRGB(255, 215, 80), material = Enum.Material.Neon },
+}
+
+export type Built = {
+	model: Model,
+	platforms: { Course.Platform },
+	parts: { [number]: BasePart },
+}
+
+local function label(part: BasePart, text: string)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(160, 40)
+	gui.StudsOffset = Vector3.new(0, 4, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 120
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBlack
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.3
+	t.Text = text
+	t.Parent = gui
+	gui.Parent = part
+end
+
+local function runPhase(part: BasePart, offset: number)
+	task.spawn(function()
+		task.wait(offset)
+		while part.Parent do
+			part.Transparency = 0.15
+			part.CanCollide = true
+			task.wait(2.2)
+			-- Blink warning
+			for _ = 1, 3 do
+				part.Transparency = 0.6
+				task.wait(0.15)
+				part.Transparency = 0.15
+				task.wait(0.15)
+			end
+			part.Transparency = 0.9
+			part.CanCollide = false
+			task.wait(1.4)
+		end
+	end)
+end
+
+local function hookCrumble(part: BasePart)
+	local busy = false
+	part.Touched:Connect(function(hit)
+		if busy or not hit.Parent or not hit.Parent:FindFirstChildOfClass("Humanoid") then
+			return
+		end
+		busy = true
+		local shake = TweenService:Create(part, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, 6, true), {
+			CFrame = part.CFrame * CFrame.new(0.15, 0, 0),
+		})
+		local home = part.CFrame
+		shake:Play()
+		task.wait(0.9)
+		part.CFrame = home
+		part.Transparency = 1
+		part.CanCollide = false
+		task.wait(3)
+		part.Transparency = 0
+		part.CanCollide = true
+		busy = false
+	end)
+end
+
+local function hookBounce(part: BasePart)
+	local last: { [Model]: number } = {}
+	part.Touched:Connect(function(hit)
+		local character = hit.Parent
+		if not character or not character:IsA("Model") then
+			return
+		end
+		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then
+			return
+		end
+		local now = os.clock()
+		if (last[character] or 0) > now - 0.5 then
+			return
+		end
+		last[character] = now
+		-- Velocity for ~BOUNCE_RISE + 3 studs: v = sqrt(2 g h)
+		local h = Course.BOUNCE_RISE + 3
+		local v = math.sqrt(2 * Workspace.Gravity * h)
+		root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, v, root.AssemblyLinearVelocity.Z)
+	end)
+end
+
+function CourseBuilder.build(platforms: { Course.Platform }, stageCount: number): Built
+	local old = Workspace:FindFirstChild("DailyTower")
+	if old then
+		old:Destroy()
+	end
+	local model = Instance.new("Model")
+	model.Name = "DailyTower"
+
+	local parts: { [number]: BasePart } = {}
+	for _, p in platforms do
+		local part = Instance.new("Part")
+		part.Name = `Stage{p.index}`
+		part.Anchored = true
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.Size = Vector3.new(p.sx, p.sy, p.sz)
+		part.CFrame = CFrame.new(p.x, p.y, p.z) * CFrame.Angles(0, math.rad(p.yaw), 0)
+		local style = KIND_STYLE[p.kind]
+		part.Material = style.material
+		part.Color = style.color or BOTTOM:Lerp(TOP, p.index / stageCount)
+		part:SetAttribute("Stage", p.index)
+		part:SetAttribute("Kind", p.kind)
+		part.Parent = model
+
+		if p.kind == "phase" then
+			runPhase(part, p.phaseOffset)
+		elseif p.kind == "crumble" then
+			hookCrumble(part)
+		elseif p.kind == "bounce" then
+			hookBounce(part)
+		elseif p.kind == "checkpoint" then
+			label(part, `Checkpoint {p.index}`)
+			local fx = Instance.new("ParticleEmitter")
+			fx.Rate = 6
+			fx.Lifetime = NumberRange.new(1, 2)
+			fx.Speed = NumberRange.new(2, 4)
+			fx.Color = ColorSequence.new(Color3.fromRGB(120, 255, 140))
+			fx.Parent = part
+		elseif p.kind == "summit" then
+			label(part, "SUMMIT")
+			local fx = Instance.new("ParticleEmitter")
+			fx.Rate = 25
+			fx.Speed = NumberRange.new(6, 12)
+			fx.SpreadAngle = Vector2.new(40, 40)
+			fx.Color = ColorSequence.new(Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 120, 200))
+			fx.Parent = part
+		elseif p.kind == "start" then
+			label(part, "DAILY TOWER")
+		end
+		parts[p.index] = part
+	end
+
+	model.Parent = Workspace
+	return { model = model, platforms = platforms, parts = parts }
+end
+
+return CourseBuilder
+]]></ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000B"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Skyward Seed: a new procedurally generated tower every day (UTC). Same tower on
+-- every server, so players compare runs on a daily speed leaderboard.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Course = require(Shared.Course)
+local Cosmetics = require(Shared.Cosmetics)
+
+local CourseBuilder = require(script.Parent.CourseBuilder)
+local PlayerData = require(script.Parent.PlayerData)
+local Purchases = require(script.Parent.Purchases)
+
+local TEMPLATE = {
+	Coins = 0,
+	Summits = 0,
+	BestStage = 0,
+	LastSummitDay = -1,
+	Streak = 0,
+	OwnedTrails = {},
+	EquippedTrail = "",
+	Purchases = {},
+}
+
+local data = PlayerData.new(Config.DataStoreName, TEMPLATE)
+
+-- Remotes (server -> client state only; the client never tells us its stage)
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+local stateEvent = Instance.new("RemoteEvent")
+stateEvent.Name = "State"
+stateEvent.Parent = remotes
+local toastEvent = Instance.new("RemoteEvent")
+toastEvent.Name = "Toast"
+toastEvent.Parent = remotes
+local shopFunction = Instance.new("RemoteFunction")
+shopFunction.Name = "Shop"
+shopFunction.Parent = remotes
+remotes.Parent = ReplicatedStorage
+
+-- Course for today
+local day = Course.dailySeed(os.time())
+local platforms = Course.generate(day, Config.StageCount, Config.CheckpointEvery, Config.StartPosition)
+local built = CourseBuilder.build(platforms, Config.StageCount)
+ReplicatedStorage:SetAttribute("Day", day)
+ReplicatedStorage:SetAttribute("StageCount", Config.StageCount)
+
+-- Per-session run state
+type Run = { checkpoint: number, startedAt: number, assisted: boolean }
+local runs: { [Player]: Run } = {}
+
+local function coinMultiplier(player: Player): number
+	return if Purchases.ownsPass(player, Config.GamePasses.DoubleCoins) then 2 else 1
+end
+
+local function pushState(player: Player)
+	local profile = data:get(player)
+	local run = runs[player]
+	if not profile or not run then
+		return
+	end
+	stateEvent:FireClient(player, {
+		checkpoint = run.checkpoint,
+		coins = profile.Coins,
+		summits = profile.Summits,
+		startedAt = run.startedAt,
+		assisted = run.assisted,
+		day = day,
+		streak = profile.Streak,
+		owned = profile.OwnedTrails,
+		equipped = profile.EquippedTrail,
+		featured = Cosmetics.featured(day),
+		products = Config.DevProducts,
+		passes = Config.GamePasses,
+	})
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		(ls:FindFirstChild("Stage") :: IntValue).Value = run.checkpoint;
+		(ls:FindFirstChild("Coins") :: IntValue).Value = profile.Coins
+	end
+end
+
+-- Trails: two attachments on the root part + a Trail between them.
+local function applyTrail(player: Player)
+	local profile = data:get(player)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not profile or not root then
+		return
+	end
+	local old = root:FindFirstChild("SkyTrail")
+	if old then
+		old:Destroy()
+	end
+	local trail = Cosmetics.get(profile.EquippedTrail)
+	if not trail then
+		return
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "SkyTrail"
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 0.9, 0)
+	a0.Parent = root
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -0.9, 0)
+	a1.Parent = root
+	local t = Instance.new("Trail")
+	t.Attachment0 = a0
+	t.Attachment1 = a1
+	t.Lifetime = 0.6
+	t.LightEmission = 0.6
+	t.FaceCamera = true
+	local keypoints = {}
+	for i, c in trail.colors do
+		table.insert(keypoints, ColorSequenceKeypoint.new((i - 1) / math.max(#trail.colors - 1, 1), c))
+	end
+	if #keypoints == 1 then
+		table.insert(keypoints, ColorSequenceKeypoint.new(1, trail.colors[1]))
+	end
+	t.Color = ColorSequence.new(keypoints)
+	t.Transparency = NumberSequence.new(0.1, 1)
+	t.Parent = folder
+	-- Keep the attachments with the folder so one Destroy removes everything.
+	a0.Name = "SkyTrailA0"
+	a1.Name = "SkyTrailA1"
+	folder.Parent = root
+	folder.Destroying:Connect(function()
+		a0:Destroy()
+		a1:Destroy()
+	end)
+end
+
+local function sendToCheckpoint(player: Player)
+	local run = runs[player]
+	local character = player.Character
+	if not run or not character then
+		return
+	end
+	local part = built.parts[run.checkpoint]
+	if part then
+		character:PivotTo(CFrame.new(part.Position + Vector3.new(0, 4, 0)))
+	end
+end
+
+local function startRun(player: Player)
+	runs[player] = { checkpoint = 0, startedAt = os.time(), assisted = false }
+	sendToCheckpoint(player)
+	pushState(player)
+end
+
+-- Daily speed leaderboard
+local board: OrderedDataStore? = nil
+pcall(function()
+	board = DataStoreService:GetOrderedDataStore(Config.LeaderboardPrefix .. tostring(day))
+end)
+
+local function submitTime(player: Player, seconds: number)
+	local store = board
+	if not store then
+		return
+	end
+	pcall(function()
+		store:UpdateAsync(tostring(player.UserId), function(old: number?)
+			if old and old <= seconds then
+				return nil
+			end
+			return seconds
+		end)
+	end)
+end
+
+local function onSummit(player: Player)
+	local profile = data:get(player)
+	local run = runs[player]
+	if not profile or not run then
+		return
+	end
+	local seconds = os.time() - run.startedAt
+	local mult = coinMultiplier(player)
+	local reward = Config.SummitCoins
+	if profile.LastSummitDay ~= day then
+		reward += Config.DailyFirstSummitBonus
+		profile.Streak = Cosmetics.nextStreak(profile.LastSummitDay, profile.Streak, day)
+		profile.LastSummitDay = day
+		for _, t in Cosmetics.Trails do
+			if t.streakRequired and profile.Streak >= t.streakRequired and not profile.OwnedTrails[t.id] then
+				profile.OwnedTrails[t.id] = true
+				toastEvent:FireClient(player, `{profile.Streak}-day streak! Unlocked the {t.name} trail`)
+			end
+		end
+	end
+	profile.Coins += reward * mult
+	profile.Summits += 1
+	profile.BestStage = math.max(profile.BestStage, Config.StageCount)
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		(ls:FindFirstChild("Summits") :: IntValue).Value = profile.Summits
+	end
+	if not run.assisted then
+		task.spawn(submitTime, player, seconds)
+		toastEvent:FireClient(player, `Summit in {seconds}s! +{reward * mult} coins`)
+	else
+		toastEvent:FireClient(player, `Summit! +{reward * mult} coins (skips used, not ranked)`)
+	end
+	task.wait(3)
+	if player.Parent then
+		startRun(player)
+	end
+end
+
+-- Stage detection: server-side Touched on checkpoint/summit parts only.
+local touchDebounce: { [Player]: number } = {}
+for index, part in built.parts do
+	local kind = part:GetAttribute("Kind")
+	if kind == "checkpoint" or kind == "summit" then
+		part.Touched:Connect(function(hit)
+			local character = hit.Parent
+			local player = character and Players:GetPlayerFromCharacter(character)
+			if not player then
+				return
+			end
+			local run = runs[player]
+			local profile = data:get(player)
+			if not run or not profile or index <= run.checkpoint then
+				return
+			end
+			-- Anti-skip: you can only advance one checkpoint at a time.
+			if index > run.checkpoint + Config.CheckpointEvery then
+				return
+			end
+			local now = os.clock()
+			if (touchDebounce[player] or 0) > now - 0.3 then
+				return
+			end
+			touchDebounce[player] = now
+
+			if kind == "summit" then
+				run.checkpoint = index
+				task.spawn(onSummit, player)
+				return
+			end
+			run.checkpoint = index
+			profile.Coins += Config.CoinsPerCheckpoint * coinMultiplier(player)
+			profile.BestStage = math.max(profile.BestStage, index)
+			pushState(player)
+		end)
+	end
+end
+
+-- Fall recovery: no deaths, just a quick return to your checkpoint.
+task.spawn(function()
+	while true do
+		task.wait(0.4)
+		for player, run in runs do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local part = built.parts[run.checkpoint]
+			if root and part and root.Position.Y < part.Position.Y - Config.FallDistance then
+				sendToCheckpoint(player)
+			end
+		end
+	end
+end)
+
+-- Shop: buy / equip trails. Validate everything; the client only asks.
+local shopCooldown: { [Player]: number } = {}
+shopFunction.OnServerInvoke = function(player: Player, action: unknown, id: unknown): (boolean, string)
+	local now = os.clock()
+	if (shopCooldown[player] or 0) > now - 0.25 then
+		return false, "Slow down"
+	end
+	shopCooldown[player] = now
+	if type(action) ~= "string" or type(id) ~= "string" or #id > 32 then
+		return false, "Bad request"
+	end
+	local profile = data:get(player)
+	if not profile then
+		return false, "Still loading"
+	end
+	if action == "equip" then
+		if id ~= "" and not profile.OwnedTrails[id] then
+			return false, "You don't own that"
+		end
+		profile.EquippedTrail = id
+		applyTrail(player)
+		pushState(player)
+		return true, "Equipped"
+	elseif action == "buy" then
+		local trail = Cosmetics.get(id)
+		if not trail then
+			return false, "Unknown trail"
+		end
+		if profile.OwnedTrails[id] then
+			return false, "Already owned"
+		end
+		if not Cosmetics.onSale(trail, day) then
+			return false, "Not in the shop today"
+		end
+		if profile.Coins < trail.price then
+			return false, `Need {trail.price - profile.Coins} more coins`
+		end
+		profile.Coins -= trail.price
+		profile.OwnedTrails[id] = true
+		profile.EquippedTrail = id
+		applyTrail(player)
+		pushState(player)
+		return true, `Bought {trail.name}!`
+	end
+	return false, "Bad request"
+end
+
+-- Purchases
+local handlers: { [number]: Purchases.Handler } = {}
+if Config.DevProducts.SkipCheckpoint ~= 0 then
+	handlers[Config.DevProducts.SkipCheckpoint] = function(player, _profile)
+		local run = runs[player]
+		if not run then
+			return false
+		end
+		local nextCp = math.min(run.checkpoint + Config.CheckpointEvery, Config.StageCount - 1)
+		nextCp = Course.checkpointFor(nextCp, Config.CheckpointEvery)
+		return function()
+			run.checkpoint = math.max(run.checkpoint, nextCp)
+			run.assisted = true
+			sendToCheckpoint(player)
+			pushState(player)
+		end
+	end
+end
+if Config.DevProducts.CoinPack ~= 0 then
+	handlers[Config.DevProducts.CoinPack] = function(player, profile)
+		profile.Coins += Config.CoinPackAmount
+		return function()
+			pushState(player)
+		end
+	end
+end
+Purchases.init(data, handlers, function(player)
+	toastEvent:FireClient(player, "Thanks! Double coins is active.")
+end)
+
+-- Player lifecycle
+local function onPlayerAdded(player: Player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	for _, name in { "Stage", "Coins", "Summits" } do
+		local v = Instance.new("IntValue")
+		v.Name = name
+		v.Parent = ls
+	end
+	ls.Parent = player
+
+	player.CharacterAdded:Connect(function(character)
+		character:WaitForChild("HumanoidRootPart")
+		task.defer(sendToCheckpoint, player)
+		task.defer(applyTrail, player)
+	end)
+
+	local profile = data:load(player)
+	if not profile then
+		return
+	end
+	(ls:FindFirstChild("Summits") :: IntValue).Value = profile.Summits
+	-- A missed day breaks the streak (shown as 0 until the next summit).
+	if profile.LastSummitDay < day - 1 then
+		profile.Streak = 0
+	end
+	startRun(player)
+	applyTrail(player)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, p)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	runs[player] = nil
+	touchDebounce[player] = nil
+	shopCooldown[player] = nil
+	data:release(player)
+end)
+
+data:startAutosave(Config.AutosaveSeconds)
+
+-- Leaderboard board near the start
+local function buildBoard(): TextLabel
+	local start = built.parts[0]
+	local boardPart = Instance.new("Part")
+	boardPart.Name = "SpeedBoard"
+	boardPart.Anchored = true
+	boardPart.Size = Vector3.new(14, 10, 1)
+	boardPart.CFrame = CFrame.new(start.Position + Vector3.new(0, 6, -10))
+	boardPart.Material = Enum.Material.SmoothPlastic
+	boardPart.Color = Color3.fromRGB(25, 25, 35)
+	boardPart.Parent = built.model
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back
+	gui.CanvasSize = Vector2.new(700, 500)
+	gui.Parent = boardPart
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.Font = Enum.Font.GothamBold
+	text.TextSize = 30
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.TextYAlignment = Enum.TextYAlignment.Top
+	text.Text = "Today's fastest summits\n(loading...)"
+	text.Parent = gui
+	return text
+end
+
+local boardText = buildBoard()
+local nameCache: { [number]: string } = {}
+task.spawn(function()
+	while true do
+		local store = board
+		if store then
+			local ok, pages = pcall(function()
+				return store:GetSortedAsync(true, 10)
+			end)
+			if ok and pages then
+				local lines = { "Today's fastest summits" }
+				for rank, entry in pages:GetCurrentPage() do
+					local userId = tonumber(entry.key) or 0
+					local name = nameCache[userId]
+					if not name then
+						local okName, result = pcall(Players.GetNameFromUserIdAsync, Players, userId)
+						name = if okName then result else "?"
+						nameCache[userId] = name
+					end
+					table.insert(lines, `{rank}. {name}  {entry.value}s`)
+				end
+				if #lines == 1 then
+					table.insert(lines, "No summits yet. Be first!")
+				end
+				boardText.Text = table.concat(lines, "\n")
+			end
+		end
+		task.wait(60)
+	end
+end)
+
+-- At UTC midnight, tell players a new tower exists. New servers build it; this
+-- one keeps yesterday's so nobody is yanked mid-run.
+task.spawn(function()
+	while true do
+		task.wait(30)
+		local today = Course.dailySeed(os.time())
+		if today ~= day then
+			toastEvent:FireAllClients("A new tower has grown! Rejoin to climb today's seed.")
+			break
+		end
+	end
+end)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000000C"><Properties><string name="Name">PlayerData</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Small, careful DataStore wrapper:
+--  * UpdateAsync everywhere (no blind SetAsync overwrites)
+--  * soft session lock so two servers don't fight over one player's data
+--  * retries with backoff, autosave, save on leave and on shutdown
+--  * reconciles new template fields into old saves
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local PlayerData = {}
+PlayerData.__index = PlayerData
+
+type Store = {
+	store: DataStore?,
+	template: { [string]: any },
+	profiles: { [Player]: { [string]: any } },
+	loaded: BindableEvent,
+}
+
+local LOCK_STALE_SECONDS = 150 -- a lock older than this is from a crashed server
+local MAX_RETRIES = 5
+
+local function deepCopy<T>(value: T): T
+	if type(value) ~= "table" then
+		return value
+	end
+	local out = {}
+	for k, v in value :: any do
+		out[deepCopy(k)] = deepCopy(v)
+	end
+	return out :: any
+end
+PlayerData.deepCopy = deepCopy
+
+local function reconcile(data: { [string]: any }, template: { [string]: any })
+	for k, v in template do
+		if data[k] == nil then
+			data[k] = deepCopy(v)
+		elseif type(v) == "table" and type(data[k]) == "table" and next(v) ~= nil and #v == 0 then
+			reconcile(data[k], v)
+		end
+	end
+end
+
+local function withRetries<T>(label: string, fn: () -> T): (boolean, T?)
+	local delaySeconds = 1
+	for attempt = 1, MAX_RETRIES do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn(`[PlayerData] {label} failed (attempt {attempt}): {result}`)
+		task.wait(delaySeconds)
+		delaySeconds = math.min(delaySeconds * 2, 8)
+	end
+	return false, nil
+end
+
+function PlayerData.new(storeName: string, template: { [string]: any })
+	local ok, store = pcall(function()
+		return DataStoreService:GetDataStore(storeName)
+	end)
+	if not ok then
+		-- Happens in Studio when "Enable Studio Access to API Services" is off.
+		warn("[PlayerData] DataStores unavailable; progress will not save this session.")
+	end
+	local self: Store = {
+		store = if ok then store else nil,
+		template = template,
+		profiles = {},
+		loaded = Instance.new("BindableEvent"),
+	}
+	return setmetatable(self, PlayerData)
+end
+
+local function key(player: Player): string
+	return `u_{player.UserId}`
+end
+
+function PlayerData.load(self: Store, player: Player): { [string]: any }?
+	local data: { [string]: any }? = nil
+	local store = self.store
+	if store then
+		local jobId = if RunService:IsStudio() then "studio" else game.JobId
+		for _ = 1, 6 do
+			local blocked = false
+			local ok = withRetries("load", function()
+				store:UpdateAsync(key(player), function(old: any)
+					old = if type(old) == "table" then old else {}
+					local lock = old._lock
+					if lock and lock.job ~= jobId and os.time() - (lock.t or 0) < LOCK_STALE_SECONDS then
+						blocked = true
+						return nil -- cancel the write, another server owns it
+					end
+					old._lock = { job = jobId, t = os.time() }
+					data = old
+					return old
+				end)
+				return true
+			end)
+			if not ok then
+				player:Kick("Could not load your data. Please rejoin in a minute.")
+				return nil
+			end
+			if not blocked then
+				break
+			end
+			data = nil
+			task.wait(5) -- the other server is still saving; give it a moment
+		end
+		if data == nil then
+			-- Lock never released (crashed server mid-save). Take over.
+			withRetries("force-load", function()
+				store:UpdateAsync(key(player), function(old: any)
+					old = if type(old) == "table" then old else {}
+					old._lock = { job = jobId, t = os.time() }
+					data = old
+					return old
+				end)
+				return true
+			end)
+		end
+	end
+
+	if not player:IsDescendantOf(Players) then
+		return nil
+	end
+	local profile: { [string]: any } = data or {}
+	profile._lock = nil
+	reconcile(profile, self.template)
+	self.profiles[player] = profile
+	self.loaded:Fire(player, profile)
+	return profile
+end
+
+function PlayerData.get(self: Store, player: Player): { [string]: any }?
+	return self.profiles[player]
+end
+
+-- Returns true if the save reached the DataStore.
+function PlayerData.save(self: Store, player: Player, release: boolean?): boolean
+	local profile = self.profiles[player]
+	local store = self.store
+	if not profile or not store then
+		return store == nil -- nothing to save in Studio-without-API counts as success
+	end
+	local jobId = if RunService:IsStudio() then "studio" else game.JobId
+	local snapshot = deepCopy(profile)
+	snapshot._lock = if release then nil else { job = jobId, t = os.time() }
+	local ok = withRetries("save", function()
+		store:UpdateAsync(key(player), function(old: any)
+			if type(old) == "table" and old._lock and old._lock.job ~= jobId then
+				-- Someone else took the lock (we were considered crashed). Don't clobber.
+				return nil
+			end
+			return snapshot
+		end)
+		return true
+	end)
+	return ok
+end
+
+function PlayerData.release(self: Store, player: Player)
+	if self.profiles[player] then
+		self:save(player, true)
+		self.profiles[player] = nil
+	end
+end
+
+function PlayerData.startAutosave(self: Store, seconds: number)
+	task.spawn(function()
+		while true do
+			task.wait(seconds)
+			for player in self.profiles do
+				task.spawn(self.save, self, player)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		local pending = 0
+		for player in self.profiles do
+			pending += 1
+			task.spawn(function()
+				self:save(player, true)
+				pending -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.2)
+		end
+	end)
+end
+
+return PlayerData
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000000D"><Properties><string name="Name">Purchases</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Idempotent developer-product handling + cached game-pass ownership.
+-- Rule: only return PurchaseGranted after the grant is saved. Roblox retries
+-- NotProcessedYet receipts later, and the recorded PurchaseId stops double grants.
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+
+local Purchases = {}
+
+-- handler(player, profile) mutates the profile and may return a function to run
+-- after the save succeeds (e.g. a teleport). Return false to refuse right now.
+export type Handler = (Player, { [string]: any }) -> ((() -> ()) | boolean)?
+
+local HISTORY_LIMIT = 100
+
+local passCache: { [Player]: { [number]: boolean } } = {}
+
+function Purchases.ownsPass(player: Player, passId: number): boolean
+	if passId == 0 then
+		return false
+	end
+	local cache = passCache[player]
+	if not cache then
+		cache = {}
+		passCache[player] = cache
+	end
+	if cache[passId] == nil then
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, passId)
+		if not ok then
+			return false -- don't cache failures; try again next time
+		end
+		cache[passId] = owns
+	end
+	return cache[passId] == true
+end
+
+function Purchases.init(playerData: any, handlers: { [number]: Handler }, onPassBought: ((Player, number) -> ())?)
+	MarketplaceService.ProcessReceipt = function(receipt)
+		local player = Players:GetPlayerByUserId(receipt.PlayerId)
+		local profile = player and playerData:get(player)
+		if not player or not profile then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
+		profile.Purchases = profile.Purchases or {}
+		if table.find(profile.Purchases, receipt.PurchaseId) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+
+		local handler = handlers[receipt.ProductId]
+		if not handler then
+			warn(`[Purchases] No handler for product {receipt.ProductId}`)
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
+		local backup = playerData.deepCopy(profile)
+		local ok, after = pcall(handler, player, profile)
+		if not ok or after == false then
+			if not ok then
+				warn(`[Purchases] handler error: {after}`)
+			end
+			for k in profile do
+				profile[k] = nil
+			end
+			for k, v in backup do
+				profile[k] = v
+			end
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
+		table.insert(profile.Purchases, receipt.PurchaseId)
+		while #profile.Purchases > HISTORY_LIMIT do
+			table.remove(profile.Purchases, 1)
+		end
+
+		if not playerData:save(player) then
+			for k in profile do
+				profile[k] = nil
+			end
+			for k, v in backup do
+				profile[k] = v
+			end
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
+		if type(after) == "function" then
+			task.spawn(after)
+		end
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		if purchased then
+			passCache[player] = passCache[player] or {}
+			passCache[player][passId] = true
+			if onPassBought then
+				onPassBought(player, passId)
+			end
+		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		passCache[player] = nil
+	end)
+end
+
+return Purchases
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX00000013"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000010"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX00000012"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX00000011"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[--!strict
+-- HUD: checkpoint progress, run timer, coins, store buttons, toasts.
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local stateEvent = remotes:WaitForChild("State") :: RemoteEvent
+local toastEvent = remotes:WaitForChild("Toast") :: RemoteEvent
+local shopFunction = remotes:WaitForChild("Shop") :: RemoteFunction
+local Cosmetics = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Cosmetics"))
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "SkywardHud"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local function corner(inst: GuiObject, r: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = inst
+end
+
+local function textLabel(parent: Instance, size: UDim2, pos: UDim2, textSize: number): TextLabel
+	local t = Instance.new("TextLabel")
+	t.Size = size
+	t.Position = pos
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBold
+	t.TextSize = textSize
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.5
+	t.Parent = parent
+	return t
+end
+
+-- Top bar
+local top = Instance.new("Frame")
+top.Size = UDim2.new(0, 360, 0, 64)
+top.Position = UDim2.new(0.5, -180, 0, 8)
+top.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+top.BackgroundTransparency = 0.25
+top.Parent = gui
+corner(top, 14)
+
+local stageText = textLabel(top, UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 4), 22)
+stageText.Text = "Checkpoint 0"
+local bar = Instance.new("Frame")
+bar.Size = UDim2.new(1, -20, 0, 8)
+bar.Position = UDim2.fromOffset(10, 34)
+bar.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
+bar.Parent = top
+corner(bar, 4)
+local fill = Instance.new("Frame")
+fill.Size = UDim2.fromScale(0, 1)
+fill.BackgroundColor3 = Color3.fromRGB(120, 230, 140)
+fill.Parent = bar
+corner(fill, 4)
+local timerText = textLabel(top, UDim2.new(1, -20, 0, 16), UDim2.fromOffset(10, 44), 14)
+timerText.TextColor3 = Color3.fromRGB(200, 200, 220)
+
+-- Coins (left)
+local coinsText = textLabel(gui, UDim2.fromOffset(200, 36), UDim2.new(0, 12, 0, 80), 24)
+coinsText.TextXAlignment = Enum.TextXAlignment.Left
+coinsText.TextColor3 = Color3.fromRGB(255, 220, 90)
+
+-- Store buttons (right)
+local store = Instance.new("Frame")
+store.Size = UDim2.fromOffset(170, 160)
+store.Position = UDim2.new(1, -182, 0.5, -80)
+store.BackgroundTransparency = 1
+store.Parent = gui
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 8)
+layout.Parent = store
+
+local function storeButton(text: string, color: Color3, onClick: () -> ()): TextButton
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, 0, 0, 44)
+	b.BackgroundColor3 = color
+	b.Font = Enum.Font.GothamBlack
+	b.TextSize = 18
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Text = text
+	b.Visible = false
+	b.Parent = store
+	corner(b, 10)
+	b.Activated:Connect(onClick)
+	return b
+end
+
+local state: any = nil
+local showToast: (string) -> () = function() end -- assigned below, once the toast label exists
+local skipButton = storeButton("Skip checkpoint", Color3.fromRGB(80, 140, 255), function()
+	if state and state.products.SkipCheckpoint ~= 0 then
+		MarketplaceService:PromptProductPurchase(player, state.products.SkipCheckpoint)
+	end
+end)
+local coinButton = storeButton("Coin pack", Color3.fromRGB(240, 170, 40), function()
+	if state and state.products.CoinPack ~= 0 then
+		MarketplaceService:PromptProductPurchase(player, state.products.CoinPack)
+	end
+end)
+local doubleButton = storeButton("2x Coins", Color3.fromRGB(200, 80, 220), function()
+	if state and state.passes.DoubleCoins ~= 0 then
+		MarketplaceService:PromptGamePassPurchase(player, state.passes.DoubleCoins)
+	end
+end)
+
+-- Trail shop panel
+local RARITY_COLORS: { [string]: Color3 } = {
+	Common = Color3.fromRGB(170, 170, 180),
+	Rare = Color3.fromRGB(90, 160, 255),
+	Epic = Color3.fromRGB(190, 100, 255),
+	Legendary = Color3.fromRGB(255, 190, 60),
+	Streak = Color3.fromRGB(255, 90, 130),
+}
+
+local shopPanel = Instance.new("Frame")
+shopPanel.Size = UDim2.fromOffset(420, 430)
+shopPanel.Position = UDim2.new(0.5, -210, 0.5, -215)
+shopPanel.BackgroundColor3 = Color3.fromRGB(22, 22, 34)
+shopPanel.Visible = false
+shopPanel.Parent = gui
+corner(shopPanel, 16)
+local shopTitle = textLabel(shopPanel, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(16, 8), 24)
+shopTitle.TextXAlignment = Enum.TextXAlignment.Left
+shopTitle.Text = "Trails"
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.fromOffset(36, 36)
+closeButton.Position = UDim2.new(1, -46, 0, 10)
+closeButton.Text = "X"
+closeButton.Font = Enum.Font.GothamBlack
+closeButton.TextSize = 18
+closeButton.TextColor3 = Color3.new(1, 1, 1)
+closeButton.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
+closeButton.Parent = shopPanel
+corner(closeButton, 8)
+closeButton.Activated:Connect(function()
+	shopPanel.Visible = false
+end)
+local shopSub = textLabel(shopPanel, UDim2.new(1, -32, 0, 18), UDim2.fromOffset(16, 46), 14)
+shopSub.TextXAlignment = Enum.TextXAlignment.Left
+shopSub.TextColor3 = Color3.fromRGB(200, 200, 220)
+local scroller = Instance.new("ScrollingFrame")
+scroller.Size = UDim2.new(1, -24, 1, -80)
+scroller.Position = UDim2.fromOffset(12, 70)
+scroller.BackgroundTransparency = 1
+scroller.ScrollBarThickness = 6
+scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroller.CanvasSize = UDim2.new()
+scroller.Parent = shopPanel
+local rows = Instance.new("UIListLayout")
+rows.Padding = UDim.new(0, 6)
+rows.Parent = scroller
+
+local renderShop: () -> () = function() end
+
+local function shopRow(trail: any, order: number)
+	local s = state
+	local owned = s.owned[trail.id] == true
+	local equipped = s.equipped == trail.id
+	local featured = table.find(s.featured, trail.id) ~= nil
+	local row = Instance.new("Frame")
+	row.LayoutOrder = order
+	row.Size = UDim2.new(1, -8, 0, 54)
+	row.BackgroundColor3 = Color3.fromRGB(34, 34, 50)
+	row.Parent = scroller
+	corner(row, 10)
+	local swatch = Instance.new("Frame")
+	swatch.Size = UDim2.fromOffset(38, 38)
+	swatch.Position = UDim2.fromOffset(8, 8)
+	swatch.BackgroundColor3 = Color3.new(1, 1, 1)
+	swatch.Parent = row
+	corner(swatch, 19)
+	local grad = Instance.new("UIGradient")
+	local kps = {}
+	for i, c in trail.colors do
+		table.insert(kps, ColorSequenceKeypoint.new((i - 1) / math.max(#trail.colors - 1, 1), c))
+	end
+	if #kps == 1 then
+		table.insert(kps, ColorSequenceKeypoint.new(1, trail.colors[1]))
+	end
+	grad.Color = ColorSequence.new(kps)
+	grad.Parent = swatch
+	local name = textLabel(row, UDim2.new(1, -190, 0, 22), UDim2.fromOffset(56, 6), 17)
+	name.TextXAlignment = Enum.TextXAlignment.Left
+	name.Text = trail.name
+	local tag = textLabel(row, UDim2.new(1, -190, 0, 16), UDim2.fromOffset(56, 30), 13)
+	tag.TextXAlignment = Enum.TextXAlignment.Left
+	tag.TextColor3 = RARITY_COLORS[trail.rarity] or Color3.new(1, 1, 1)
+	if trail.streakRequired then
+		tag.Text = `{trail.rarity} · {trail.streakRequired}-day streak`
+	elseif trail.limited then
+		tag.Text = if featured then `{trail.rarity} · LIMITED: today only` else `{trail.rarity} · not in today's shop`
+	else
+		tag.Text = trail.rarity
+	end
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.fromOffset(110, 36)
+	button.Position = UDim2.new(1, -120, 0, 9)
+	button.Font = Enum.Font.GothamBlack
+	button.TextSize = 15
+	button.TextColor3 = Color3.new(1, 1, 1)
+	button.Parent = row
+	corner(button, 8)
+	if equipped then
+		button.Text = "Unequip"
+		button.BackgroundColor3 = Color3.fromRGB(90, 90, 110)
+	elseif owned then
+		button.Text = "Equip"
+		button.BackgroundColor3 = Color3.fromRGB(70, 170, 110)
+	elseif Cosmetics.onSale(trail, s.day) then
+		button.Text = `● {trail.price}`
+		button.BackgroundColor3 = if s.coins >= trail.price then Color3.fromRGB(240, 170, 40) else Color3.fromRGB(110, 90, 50)
+	else
+		button.Text = "Locked"
+		button.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+		button.AutoButtonColor = false
+	end
+	button.Activated:Connect(function()
+		local action, id
+		if equipped then
+			action, id = "equip", ""
+		elseif owned then
+			action, id = "equip", trail.id
+		elseif Cosmetics.onSale(trail, s.day) then
+			action, id = "buy", trail.id
+		else
+			return
+		end
+		local ok, okResult, message = pcall(function()
+			return shopFunction:InvokeServer(action, id)
+		end)
+		if ok and not okResult and type(message) == "string" then
+			showToast(message)
+		end
+	end)
+end
+
+renderShop = function()
+	if not state or not shopPanel.Visible then
+		return
+	end
+	for _, child in scroller:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	shopSub.Text = `Streak: {state.streak} day(s)  ·  Limited trails change every day`
+	-- Featured first, then owned, then the rest by price.
+	local list = table.clone(Cosmetics.Trails)
+	local function rank(t: any): number
+		if table.find(state.featured, t.id) and not state.owned[t.id] then
+			return 0
+		end
+		if state.owned[t.id] then
+			return 1
+		end
+		return 2
+	end
+	table.sort(list, function(a, b)
+		local ra, rb = rank(a), rank(b)
+		if ra ~= rb then
+			return ra < rb
+		end
+		return a.price < b.price
+	end)
+	for i, trail in list do
+		shopRow(trail, i)
+	end
+end
+
+local trailsButton = storeButton("Trails", Color3.fromRGB(70, 170, 110), function()
+	shopPanel.Visible = not shopPanel.Visible
+	renderShop()
+end)
+trailsButton.LayoutOrder = -1
+
+-- Toasts
+local toast = textLabel(gui, UDim2.new(0, 520, 0, 50), UDim2.new(0.5, -260, 0.22, 0), 28)
+toast.TextTransparency = 1
+toast.TextStrokeTransparency = 1
+showToast = function(message: string)
+	toast.Text = message
+	toast.TextTransparency = 0
+	toast.TextStrokeTransparency = 0.4
+	task.delay(3, function()
+		TweenService:Create(toast, TweenInfo.new(0.6), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	end)
+end
+toastEvent.OnClientEvent:Connect(showToast)
+
+local stageCount = ReplicatedStorage:GetAttribute("StageCount") or 100
+
+stateEvent.OnClientEvent:Connect(function(newState)
+	local prevCheckpoint = state and state.checkpoint or 0
+	state = newState
+	stageText.Text = `Checkpoint {newState.checkpoint} / {stageCount}`
+	TweenService:Create(fill, TweenInfo.new(0.35), { Size = UDim2.fromScale(newState.checkpoint / stageCount, 1) }):Play()
+	coinsText.Text = `● {newState.coins}`
+	skipButton.Visible = newState.products.SkipCheckpoint ~= 0
+	coinButton.Visible = newState.products.CoinPack ~= 0
+	doubleButton.Visible = newState.passes.DoubleCoins ~= 0
+	trailsButton.Visible = true
+	renderShop()
+	if newState.checkpoint > prevCheckpoint and newState.checkpoint < stageCount then
+		toast.Text = `Checkpoint {newState.checkpoint}!`
+		toast.TextTransparency = 0
+		toast.TextStrokeTransparency = 0.4
+		task.delay(1.2, function()
+			TweenService:Create(toast, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		end)
+	end
+end)
+
+-- Run timer. Uses the server's start time so it matches the leaderboard.
+RunService.Heartbeat:Connect(function()
+	if not state then
+		timerText.Text = "Loading..."
+		return
+	end
+	local elapsed = math.max(0, workspace:GetServerTimeNow() - state.startedAt)
+	local m = math.floor(elapsed / 60)
+	local s = math.floor(elapsed % 60)
+	local suffix = if state.assisted then "  (assisted, unranked)" else ""
+	timerText.Text = string.format("Day %d  ·  %02d:%02d%s", state.day, m, s, suffix)
+end)
+]]></ProtectedString></Properties></Item></Item></Item></Item></roblox>
