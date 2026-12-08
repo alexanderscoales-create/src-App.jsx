@@ -1,0 +1,80 @@
+# clipper defaults. Command-line flags override these values.
+# This file is read from the current directory, or pass --config path\to\file.toml
+
+[output]
+dir = "output"              # each run gets its own sub-folder in here
+
+[transcribe]
+model = "small"             # tiny | base | small | medium | large-v3 (bigger = slower, better)
+device = "auto"             # auto | cpu | cuda
+compute_type = "default"    # default | int8 | float16 | int8_float16
+language = ""               # "" = auto-detect, or e.g. "en"
+
+[segment]
+min_len = 20.0              # seconds
+max_len = 60.0
+target_len = 35.0           # clips near this length get a small bonus
+pause_split = 1.0           # a pause this long (s) ends a sentence even without punctuation
+max_sentence = 15.0         # longer "sentences" are split at their biggest pause
+pre_pad = 0.15              # lead-in before the first word
+post_pad = 0.35             # tail after the last word
+
+[select]
+top = 5                     # how many clips to render
+min_gap = 1.0               # minimum seconds between selected clips (no overlaps)
+
+[score.weights]             # relative importance; normalised automatically
+hook = 0.30                 # question / number / strong words / "you" in first 3s
+density = 0.15              # words per second in a lively range
+dead_air = 0.15             # penalise long pauses
+loudness = 0.15             # louder/energetic moments vs the speaker's norm
+clean_start = 0.10          # penalise starting mid-sentence or on "and/so/but"
+clean_end = 0.05            # ends on a full stop / question mark
+length = 0.10               # closeness to target_len
+
+[analysis]
+loudness = true             # scan audio with ffmpeg ebur128 (adds time on long videos)
+
+[llm]
+enabled = false             # same as --llm; needs ANTHROPIC_API_KEY + pip install anthropic
+model = "claude-sonnet-5-5"
+weight = 0.6                # final = (1-weight)*heuristic + weight*llm
+candidates = 12             # how many top non-overlapping candidates to send
+
+[render]
+layout = "blur"             # blur = fit + blurred background, crop = centre crop
+fps = 30
+crf = 20                    # lower = better quality, bigger file (18-23 is sensible)
+preset = "medium"           # x264 preset: veryfast (quick) ... slow (smaller files)
+audio_bitrate = "192k"
+target_lufs = -14.0         # loudness target for TikTok/Shorts/Reels
+true_peak = -1.5
+two_pass_loudnorm = true    # more accurate loudness, costs one extra audio pass per clip
+trim_silence = true         # skip silence at the start of each clip
+max_trim = 2.0              # never trim more than this many seconds
+captions = true
+hook_overlay = true         # show the hook title at the top for the first seconds
+blur_strength = 12
+background_dim = 0.08
+
+[captions]
+font = "Arial"              # any installed font; "Arial Black", "Impact" and "Montserrat" look good
+font_size = 80
+color = "#FFFFFF"
+highlight = "#FFE000"       # colour of the word being spoken
+outline_color = "#000000"
+outline = 6
+shadow = 2
+bold = true
+uppercase = true
+max_words = 3               # words on screen at once
+max_chars = 16
+margin_v = 600              # px from the bottom (keeps captions above the app's UI)
+margin_lr = 80
+hook_font_size = 68
+hook_margin_v = 300         # px from the top
+hook_duration = 3.0
+
+[social]
+hashtags = ["#fyp", "#shorts"]  # always added; put campaign-required tags here
+keyword_tags = 3                # extra hashtags picked from the clip's words

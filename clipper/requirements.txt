@@ -1,0 +1,7 @@
+# clipper runtime dependencies. ffmpeg (with ffprobe) must also be on PATH.
+# The core pipeline needs none of these; each one switches on a feature.
+
+faster-whisper>=1.0        # transcription (skip it if you always pass --transcript)
+yt-dlp>=2024.1.1           # URL input
+anthropic>=2.0            # --llm re-ranking / hook titles (needs ANTHROPIC_API_KEY)
+tomli>=2.0; python_version < "3.11"   # clipper.toml on Python 3.10
