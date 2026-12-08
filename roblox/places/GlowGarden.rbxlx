@@ -534,8 +534,11 @@ local function canBuyRandom(player: Player): boolean
 	return allowed
 end
 
+-- Lantern size uses the rate *without* the Starfall boost; otherwise capacity
+-- would halve when an event ends and clip glow players already earned.
 local function capacity(player: Player, profile: { [string]: any }): number
-	return math.max(50, rateOf(player, profile) * Economy.STORAGE_SECONDS)
+	local base = Economy.totalRate(profile.Pods, profile.Blooms, boost(player), profile.Mutations) * Charms.multiplier(profile.Charms)
+	return math.max(50, base * Economy.STORAGE_SECONDS, profile.Stored)
 end
 
 local function refreshPlot(plot: Plot)
