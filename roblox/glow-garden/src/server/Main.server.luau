@@ -25,6 +25,8 @@ local TEMPLATE = {
 	Pods = { 0, 0, 0, 0, 0, 0 },
 	Charms = {}, -- [charmId] = true; survives Bloom
 	StarterPackBought = false,
+	LastGiftDay = -1, -- days since epoch (UTC) of the last daily gift
+	GiftStreak = 0,
 	Mutations = {}, -- [tostring(podIndex)] = "Starlit" | "Radiant" | "Celestial"; survives Bloom
 	Blooms = 0,
 	EarnedThisBloom = 0,
@@ -775,6 +777,21 @@ local function onPlayerAdded(player: Player)
 	end
 	profile.LastSeen = os.time()
 	ensureNotStuck(profile)
+
+	-- Daily gift (once per UTC day), bigger on a streak.
+	local today = math.floor(os.time() / 86400)
+	if profile.LastGiftDay ~= today then
+		profile.GiftStreak = Economy.nextGiftStreak(profile.LastGiftDay, profile.GiftStreak, today)
+		profile.LastGiftDay = today
+		local rate = Economy.totalRate(profile.Pods, profile.Blooms, 1, profile.Mutations) * Charms.multiplier(profile.Charms)
+		local gift = Economy.giftAmount(rate, profile.GiftStreak)
+		addGlow(profile, gift)
+		local streak = profile.GiftStreak
+		task.delay(7, function()
+			local tail = if streak < Economy.GIFT_MAX_STREAK then ` Come back tomorrow for day {streak + 1}!` else " Max streak!"
+			toastEvent:FireClient(player, `Daily gift, day {streak}: +{Economy.format(gift)} glow.{tail}`)
+		end)
+	end
 
 	-- Auto-assign a free plot; the claim pads are for anyone who arrives when one frees up.
 	for _, plot in plots do

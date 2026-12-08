@@ -23,6 +23,10 @@ plants that fill your lantern with **glow**. Spend glow on upgrades, then **Bloo
    Legendary +35%. Prices scale with your production, so the cart stays relevant all game. Your
    charm and mutation count is shown on your garden's sign for everyone to see.
 
+8. **Daily gift:** the first join each UTC day gives free glow. It's 5 minutes of production on day 1, growing
+   by 5 minutes a day up to 35 minutes on a 7-day streak, and a missed day resets the streak. This is aimed
+   at Roblox's 28-day retention ranking.
+
 ### Published odds (Charm Cart, per restock; from 200k simulated restocks)
 Contains at least one Epic: **42%**. Contains a Legendary: **12% (about 1 in 8)**. Per slot,
 the rarity weights are Common 60, Rare 28, Epic 10 and Legendary 2.5. Each rarity's weight is
@@ -83,7 +87,6 @@ on scarcity, shared server events and visible collections.
 3. **Gifting**: buy a Glow pack for another player in the server. Social, and good for buyers' standing.
 4. **Mutation and charm trading** between players. Plan moderation before shipping it.
 5. **Pod skins and garden decorations** bought with glow. The cosmetic sink keeps players around after Bloom 3.
-6. **Daily login gift** at the Bloom Tree.
 7. **Visiting**: walk into other gardens and "water" them, which gives both players a 5% boost for 5 minutes.
 8. **Seventh pod tier** unlocked at Bloom 3.
 9. **Skyward Seed tower as a mini-game** that pays out glow, so one live game carries both.

@@ -55,6 +55,26 @@ function Economy.nextMutation(name: string?): string
 	return Economy.MUTATIONS[math.min(i + 1, #Economy.MUTATIONS)]
 end
 
+-- Daily gift: why players come back tomorrow (Roblox now ranks on 28-day retention).
+-- Day 1 = 5 minutes of current production, growing to 35 minutes on a 7-day streak.
+Economy.GIFT_MINUTES_PER_STREAK_DAY = 5
+Economy.GIFT_MAX_STREAK = 7
+Economy.GIFT_MINIMUM = 50
+
+function Economy.nextGiftStreak(lastDay: number, streak: number, today: number): number
+	if lastDay == today then
+		return streak
+	elseif lastDay == today - 1 then
+		return math.min(streak + 1, Economy.GIFT_MAX_STREAK)
+	end
+	return 1
+end
+
+function Economy.giftAmount(ratePerSecond: number, streak: number): number
+	local minutes = Economy.GIFT_MINUTES_PER_STREAK_DAY * math.clamp(streak, 1, Economy.GIFT_MAX_STREAK)
+	return math.max(Economy.GIFT_MINIMUM * streak, math.floor(ratePerSecond * minutes * 60))
+end
+
 function Economy.bloomMultiplier(blooms: number): number
 	return 1 + 0.5 * blooms
 end
