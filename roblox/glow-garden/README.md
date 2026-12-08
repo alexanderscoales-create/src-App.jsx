@@ -33,6 +33,10 @@ plants that fill your lantern with **glow**. Spend glow on upgrades, then **Bloo
     second pod, buy a charm, catch a Starfall, Bloom), each paying glow. They teach every feature and speed
     up the slow first two minutes, which matters because Roblox penalises games people leave quickly.
 
+11. **Watering:** every garden has a watering can by its front path. Watering someone else's garden gives you
+    both +10% glow for 5 minutes (it stacks to 30 minutes at most), and each player can water once every 5 minutes.
+    It gives players a reason to visit each other's gardens, and the research found social play drives retention.
+
 ### Published odds (Charm Cart, per restock; from 200k simulated restocks)
 Contains at least one Epic: **42%**. Contains a Legendary: **12% (about 1 in 8)**. Per slot,
 the rarity weights are Common 60, Rare 28, Epic 10 and Legendary 2.5. Each rarity's weight is
@@ -93,6 +97,6 @@ on scarcity, shared server events and visible collections.
 3. **Gifting**: buy a Glow pack for another player in the server. Social, and good for buyers' standing.
 4. **Mutation and charm trading** between players. Plan moderation before shipping it.
 5. **Pod skins and garden decorations** bought with glow. The cosmetic sink keeps players around after Bloom 3.
-7. **Visiting**: walk into other gardens and "water" them, which gives both players a 5% boost for 5 minutes.
+7. ~~Visiting / watering~~: done.
 8. **Seventh pod tier** unlocked at Bloom 3.
 9. **Skyward Seed tower as a mini-game** that pays out glow, so one live game carries both.

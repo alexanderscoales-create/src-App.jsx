@@ -154,6 +154,10 @@ local Config = {
 	StarfallDurationSeconds = 120,
 	FirstStarfallSeconds = 4 * 60, -- first event after a server starts
 
+	WaterBoost = 1.10, -- both players' glow ×1.10 while watered
+	WaterBoostSeconds = 5 * 60,
+	WaterCooldownSeconds = 5 * 60, -- per waterer
+
 	MaxPlots = 8,
 	PlotRadius = 90,
 
@@ -367,6 +371,7 @@ type Plot = {
 	lanternPrompt: ProximityPrompt,
 	lanternLabel: TextLabel,
 	treePrompt: ProximityPrompt,
+	waterPrompt: ProximityPrompt,
 	sign: TextLabel,
 }
 
@@ -516,6 +521,14 @@ for i = 1, Config.MaxPlots do
 		lanternPrompt = prompt(lantern, "Collect", "Lantern"),
 		lanternLabel = lanternLabel,
 		treePrompt = prompt(tree, "Bloom", "Bloom Tree"),
+		waterPrompt = prompt(part({
+			Name = "WateringCan",
+			Size = Vector3.new(2, 2, 3),
+			CFrame = facing * CFrame.new(7, 1.5, -18),
+			Material = Enum.Material.Metal,
+			Color = Color3.fromRGB(90, 170, 200),
+			Parent = model,
+		}), "Water this garden", "Watering can"),
 		sign = sign,
 	}
 	table.insert(plots, plot)
@@ -533,8 +546,14 @@ for i = 1, Config.MaxPlots do
 	end)
 end
 
+-- Watering: a visitor waters someone else's garden and both get a temporary boost.
+local wateredUntil: { [Player]: number } = {}
+local lastWatered: { [Player]: number } = {}
+
 local function boost(player: Player): number
-	return if Purchases.ownsPass(player, Config.GamePasses.DoubleGlow) then 2 else 1
+	local pass = if Purchases.ownsPass(player, Config.GamePasses.DoubleGlow) then 2 else 1
+	local water = if (wateredUntil[player] or 0) > os.clock() then Config.WaterBoost else 1
+	return pass * water
 end
 
 -- Starfall: server-wide event. Natural every few minutes, or summoned by a purchase.
@@ -812,6 +831,30 @@ for _, plot in plots do
 		toastEvent:FireClient(player, `+{Economy.format(amount)} glow`)
 		refreshPlot(plot)
 		pushState(player)
+	end)
+
+	plot.waterPrompt.Triggered:Connect(function(player)
+		local owner = plot.owner
+		if not owner or not data:get(player) or not data:get(owner) then
+			return
+		end
+		if owner == player then
+			toastEvent:FireClient(player, "Water a friend's garden: you both get +10% glow for 5 minutes")
+			return
+		end
+		local now = os.clock()
+		local wait = Config.WaterCooldownSeconds - (now - (lastWatered[player] or -math.huge))
+		if wait > 0 then
+			toastEvent:FireClient(player, `Your watering can refills in {math.ceil(wait / 60)} min`)
+			return
+		end
+		lastWatered[player] = now
+		for _, p in { player, owner } do
+			-- Extends on repeat watering, capped at 3 boosts' worth (30 minutes max).
+			wateredUntil[p] = math.min(math.max(wateredUntil[p] or 0, now) + Config.WaterBoostSeconds, now + 3 * Config.WaterBoostSeconds)
+		end
+		toastEvent:FireClient(player, `You watered {owner.DisplayName}'s garden: +10% glow for you both!`)
+		toastEvent:FireClient(owner, `{player.DisplayName} watered your garden: +10% glow for you both!`)
 	end)
 
 	plot.treePrompt.Triggered:Connect(function(player)
@@ -1195,6 +1238,8 @@ Players.PlayerRemoving:Connect(function(player)
 	task.spawn(submitScore, player) -- final score before the profile is released
 	randomAllowed[player] = nil
 	charmCooldown[player] = nil
+	wateredUntil[player] = nil
+	lastWatered[player] = nil
 	local plot = plotOf[player]
 	if plot then
 		plot.owner = nil

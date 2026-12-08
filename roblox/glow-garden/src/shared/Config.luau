@@ -21,6 +21,10 @@ local Config = {
 	StarfallDurationSeconds = 120,
 	FirstStarfallSeconds = 4 * 60, -- first event after a server starts
 
+	WaterBoost = 1.10, -- both players' glow ×1.10 while watered
+	WaterBoostSeconds = 5 * 60,
+	WaterCooldownSeconds = 5 * 60, -- per waterer
+
 	MaxPlots = 8,
 	PlotRadius = 90,
 
