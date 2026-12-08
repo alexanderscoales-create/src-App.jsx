@@ -25,6 +25,10 @@ Paste the Charm Cart odds from the README here too (required for paid random ite
 **Genre:** Simulator · **Max players:** 8 (one garden each) · **Thumbnail:** a fully glowing garden at
 night mid-Starfall, with the text "STARFALL!" (one word, big).
 
+## Store art (ready)
+`art/icon.png` (512×512) and `art/thumbnail.png` (1920×1080), drawn from `art/build_art.py`. They're illustrations,
+so add two real in-game screenshots as thumbnails 2 and 3 once you've played it.
+
 ## 10 TikTok / Shorts formats (record in Studio or live, 9:16, 10–20 s)
 1. **"POV: you got a CELESTIAL mutation"**: the toast pops, the pod sparkles gold, cut to your reaction text.
 2. **"The Charm Cart restocked with a LEGENDARY"**: the cart billboard, a countdown, then the announcement.
