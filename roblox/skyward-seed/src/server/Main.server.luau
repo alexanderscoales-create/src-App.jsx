@@ -1,0 +1,338 @@
+--!strict
+-- Skyward Seed: a new procedurally generated tower every day (UTC). Same tower on
+-- every server, so players compare runs on a daily speed leaderboard.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Course = require(Shared.Course)
+
+local CourseBuilder = require(script.Parent.CourseBuilder)
+local PlayerData = require(script.Parent.PlayerData)
+local Purchases = require(script.Parent.Purchases)
+
+local TEMPLATE = {
+	Coins = 0,
+	Summits = 0,
+	BestStage = 0,
+	LastSummitDay = -1,
+	Purchases = {},
+}
+
+local data = PlayerData.new(Config.DataStoreName, TEMPLATE)
+
+-- Remotes (server -> client state only; the client never tells us its stage)
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+local stateEvent = Instance.new("RemoteEvent")
+stateEvent.Name = "State"
+stateEvent.Parent = remotes
+local toastEvent = Instance.new("RemoteEvent")
+toastEvent.Name = "Toast"
+toastEvent.Parent = remotes
+remotes.Parent = ReplicatedStorage
+
+-- Course for today
+local day = Course.dailySeed(os.time())
+local platforms = Course.generate(day, Config.StageCount, Config.CheckpointEvery, Config.StartPosition)
+local built = CourseBuilder.build(platforms, Config.StageCount)
+ReplicatedStorage:SetAttribute("Day", day)
+ReplicatedStorage:SetAttribute("StageCount", Config.StageCount)
+
+-- Per-session run state
+type Run = { checkpoint: number, startedAt: number, assisted: boolean }
+local runs: { [Player]: Run } = {}
+
+local function coinMultiplier(player: Player): number
+	return if Purchases.ownsPass(player, Config.GamePasses.DoubleCoins) then 2 else 1
+end
+
+local function pushState(player: Player)
+	local profile = data:get(player)
+	local run = runs[player]
+	if not profile or not run then
+		return
+	end
+	stateEvent:FireClient(player, {
+		checkpoint = run.checkpoint,
+		coins = profile.Coins,
+		summits = profile.Summits,
+		startedAt = run.startedAt,
+		assisted = run.assisted,
+		day = day,
+		products = Config.DevProducts,
+		passes = Config.GamePasses,
+	})
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		(ls:FindFirstChild("Stage") :: IntValue).Value = run.checkpoint;
+		(ls:FindFirstChild("Coins") :: IntValue).Value = profile.Coins
+	end
+end
+
+local function sendToCheckpoint(player: Player)
+	local run = runs[player]
+	local character = player.Character
+	if not run or not character then
+		return
+	end
+	local part = built.parts[run.checkpoint]
+	if part then
+		character:PivotTo(CFrame.new(part.Position + Vector3.new(0, 4, 0)))
+	end
+end
+
+local function startRun(player: Player)
+	runs[player] = { checkpoint = 0, startedAt = os.time(), assisted = false }
+	sendToCheckpoint(player)
+	pushState(player)
+end
+
+-- Daily speed leaderboard
+local board: OrderedDataStore? = nil
+pcall(function()
+	board = DataStoreService:GetOrderedDataStore(Config.LeaderboardPrefix .. tostring(day))
+end)
+
+local function submitTime(player: Player, seconds: number)
+	local store = board
+	if not store then
+		return
+	end
+	pcall(function()
+		store:UpdateAsync(tostring(player.UserId), function(old: number?)
+			if old and old <= seconds then
+				return nil
+			end
+			return seconds
+		end)
+	end)
+end
+
+local function onSummit(player: Player)
+	local profile = data:get(player)
+	local run = runs[player]
+	if not profile or not run then
+		return
+	end
+	local seconds = os.time() - run.startedAt
+	local mult = coinMultiplier(player)
+	local reward = Config.SummitCoins
+	if profile.LastSummitDay ~= day then
+		reward += Config.DailyFirstSummitBonus
+		profile.LastSummitDay = day
+	end
+	profile.Coins += reward * mult
+	profile.Summits += 1
+	profile.BestStage = math.max(profile.BestStage, Config.StageCount)
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		(ls:FindFirstChild("Summits") :: IntValue).Value = profile.Summits
+	end
+	if not run.assisted then
+		task.spawn(submitTime, player, seconds)
+		toastEvent:FireClient(player, `Summit in {seconds}s! +{reward * mult} coins`)
+	else
+		toastEvent:FireClient(player, `Summit! +{reward * mult} coins (skips used, not ranked)`)
+	end
+	task.wait(3)
+	if player.Parent then
+		startRun(player)
+	end
+end
+
+-- Stage detection: server-side Touched on checkpoint/summit parts only.
+local touchDebounce: { [Player]: number } = {}
+for index, part in built.parts do
+	local kind = part:GetAttribute("Kind")
+	if kind == "checkpoint" or kind == "summit" then
+		part.Touched:Connect(function(hit)
+			local character = hit.Parent
+			local player = character and Players:GetPlayerFromCharacter(character)
+			if not player then
+				return
+			end
+			local run = runs[player]
+			local profile = data:get(player)
+			if not run or not profile or index <= run.checkpoint then
+				return
+			end
+			-- Anti-skip: you can only advance one checkpoint at a time.
+			if index > run.checkpoint + Config.CheckpointEvery then
+				return
+			end
+			local now = os.clock()
+			if (touchDebounce[player] or 0) > now - 0.3 then
+				return
+			end
+			touchDebounce[player] = now
+
+			if kind == "summit" then
+				run.checkpoint = index
+				task.spawn(onSummit, player)
+				return
+			end
+			run.checkpoint = index
+			profile.Coins += Config.CoinsPerCheckpoint * coinMultiplier(player)
+			profile.BestStage = math.max(profile.BestStage, index)
+			pushState(player)
+		end)
+	end
+end
+
+-- Fall recovery: no deaths, just a quick return to your checkpoint.
+task.spawn(function()
+	while true do
+		task.wait(0.4)
+		for player, run in runs do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local part = built.parts[run.checkpoint]
+			if root and part and root.Position.Y < part.Position.Y - Config.FallDistance then
+				sendToCheckpoint(player)
+			end
+		end
+	end
+end)
+
+-- Purchases
+local handlers: { [number]: Purchases.Handler } = {}
+if Config.DevProducts.SkipCheckpoint ~= 0 then
+	handlers[Config.DevProducts.SkipCheckpoint] = function(player, _profile)
+		local run = runs[player]
+		if not run then
+			return false
+		end
+		local nextCp = math.min(run.checkpoint + Config.CheckpointEvery, Config.StageCount - 1)
+		nextCp = Course.checkpointFor(nextCp, Config.CheckpointEvery)
+		return function()
+			run.checkpoint = math.max(run.checkpoint, nextCp)
+			run.assisted = true
+			sendToCheckpoint(player)
+			pushState(player)
+		end
+	end
+end
+if Config.DevProducts.CoinPack ~= 0 then
+	handlers[Config.DevProducts.CoinPack] = function(player, profile)
+		profile.Coins += Config.CoinPackAmount
+		return function()
+			pushState(player)
+		end
+	end
+end
+Purchases.init(data, handlers, function(player)
+	toastEvent:FireClient(player, "Thanks! Double coins is active.")
+end)
+
+-- Player lifecycle
+local function onPlayerAdded(player: Player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	for _, name in { "Stage", "Coins", "Summits" } do
+		local v = Instance.new("IntValue")
+		v.Name = name
+		v.Parent = ls
+	end
+	ls.Parent = player
+
+	player.CharacterAdded:Connect(function(character)
+		character:WaitForChild("HumanoidRootPart")
+		task.defer(sendToCheckpoint, player)
+	end)
+
+	local profile = data:load(player)
+	if not profile then
+		return
+	end
+	(ls:FindFirstChild("Summits") :: IntValue).Value = profile.Summits
+	startRun(player)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, p)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	runs[player] = nil
+	touchDebounce[player] = nil
+	data:release(player)
+end)
+
+data:startAutosave(Config.AutosaveSeconds)
+
+-- Leaderboard board near the start
+local function buildBoard(): TextLabel
+	local start = built.parts[0]
+	local boardPart = Instance.new("Part")
+	boardPart.Name = "SpeedBoard"
+	boardPart.Anchored = true
+	boardPart.Size = Vector3.new(14, 10, 1)
+	boardPart.CFrame = CFrame.new(start.Position + Vector3.new(0, 6, -10))
+	boardPart.Material = Enum.Material.SmoothPlastic
+	boardPart.Color = Color3.fromRGB(25, 25, 35)
+	boardPart.Parent = built.model
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back
+	gui.CanvasSize = Vector2.new(700, 500)
+	gui.Parent = boardPart
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.Font = Enum.Font.GothamBold
+	text.TextSize = 30
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.TextYAlignment = Enum.TextYAlignment.Top
+	text.Text = "Today's fastest summits\n(loading...)"
+	text.Parent = gui
+	return text
+end
+
+local boardText = buildBoard()
+local nameCache: { [number]: string } = {}
+task.spawn(function()
+	while true do
+		local store = board
+		if store then
+			local ok, pages = pcall(function()
+				return store:GetSortedAsync(true, 10)
+			end)
+			if ok and pages then
+				local lines = { "Today's fastest summits" }
+				for rank, entry in pages:GetCurrentPage() do
+					local userId = tonumber(entry.key) or 0
+					local name = nameCache[userId]
+					if not name then
+						local okName, result = pcall(Players.GetNameFromUserIdAsync, Players, userId)
+						name = if okName then result else "?"
+						nameCache[userId] = name
+					end
+					table.insert(lines, `{rank}. {name}  {entry.value}s`)
+				end
+				if #lines == 1 then
+					table.insert(lines, "No summits yet. Be first!")
+				end
+				boardText.Text = table.concat(lines, "\n")
+			end
+		end
+		task.wait(60)
+	end
+end)
+
+-- At UTC midnight, tell players a new tower exists. New servers build it; this
+-- one keeps yesterday's so nobody is yanked mid-run.
+task.spawn(function()
+	while true do
+		task.wait(30)
+		local today = Course.dailySeed(os.time())
+		if today ~= day then
+			toastEvent:FireAllClients("A new tower has grown! Rejoin to climb today's seed.")
+			break
+		end
+	end
+end)

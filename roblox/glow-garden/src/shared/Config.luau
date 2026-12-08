@@ -1,0 +1,23 @@
+--!strict
+-- Replace the 0 IDs with your own from Creator Dashboard (Monetization).
+
+local Config = {
+	DevProducts = {
+		GlowPack = 0, -- grants GlowPackMinutes of current production (at least GlowPackMinimum)
+	},
+	GamePasses = {
+		AutoCollect = 0, -- lantern empties into your wallet automatically
+		DoubleGlow = 0, -- x2 production
+	},
+	GlowPackMinutes = 15,
+	GlowPackMinimum = 500,
+
+	MaxPlots = 8,
+	PlotRadius = 90,
+
+	DataStoreName = "GlowGarden_Player_v1",
+	AutosaveSeconds = 60,
+	TickSeconds = 1,
+}
+
+return Config
